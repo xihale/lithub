@@ -10,7 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
-import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubSectionErrorRow
@@ -548,50 +547,6 @@ internal fun DetailTriageAndCommentSheets(
         onDismissMinimizeComment = onDismissMinimizeComment,
         onConfirmMinimizeComment = onConfirmMinimizeComment,
     )
-}
-
-@Composable
-private fun DetailCommentDialogsHost(
-    deletingCommentId: Long?,
-    isDeletingComment: Boolean,
-    onDismissDeleteComment: () -> Unit,
-    onConfirmDeleteComment: () -> Unit,
-    isLockDialogOpen: Boolean,
-    isUpdatingLock: Boolean,
-    onDismissLockDialog: () -> Unit,
-    onConfirmLock: (String?) -> Unit,
-    minimizingCommentNodeId: String?,
-    isMinimizingComment: Boolean,
-    onDismissMinimizeComment: () -> Unit,
-    onConfirmMinimizeComment: (String) -> Unit,
-) {
-    if (deletingCommentId != null) {
-        LitHubDestructiveConfirmDialog(
-            title = stringResource(R.string.pr_delete_comment_title),
-            message = stringResource(R.string.pr_delete_comment_body),
-            confirmLabel = stringResource(R.string.pr_action_delete),
-            dismissLabel = stringResource(R.string.pr_action_cancel),
-            isLoading = isDeletingComment,
-            onConfirm = onConfirmDeleteComment,
-            onDismiss = onDismissDeleteComment,
-        )
-    }
-
-    if (isLockDialogOpen) {
-        LockConversationDialog(
-            isSubmitting = isUpdatingLock,
-            onDismiss = onDismissLockDialog,
-            onConfirm = onConfirmLock,
-        )
-    }
-
-    if (minimizingCommentNodeId != null) {
-        MinimizeCommentDialog(
-            isSubmitting = isMinimizingComment,
-            onDismiss = onDismissMinimizeComment,
-            onConfirm = onConfirmMinimizeComment,
-        )
-    }
 }
 
 @Composable

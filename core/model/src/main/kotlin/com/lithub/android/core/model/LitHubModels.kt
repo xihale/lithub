@@ -169,7 +169,13 @@ data class TimelineComment(
     val minimizedReason: String? = null,
     val viewerCanMinimize: Boolean = false,
     val viewerCanUnminimize: Boolean = false,
-)
+) {
+    val canMinimizeNow: Boolean
+        get() = nodeId.isNotBlank() && viewerCanMinimize && !isMinimized
+
+    val canUnminimizeNow: Boolean
+        get() = nodeId.isNotBlank() && viewerCanUnminimize && isMinimized
+}
 
 @Serializable
 data class CommentModerationState(

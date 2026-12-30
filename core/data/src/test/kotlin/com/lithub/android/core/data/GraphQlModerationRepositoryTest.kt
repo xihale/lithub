@@ -28,25 +28,8 @@ class GraphQlModerationRepositoryTest {
                     assertEquals("executeGraphQl", method)
                     val request = args?.get(0) as GraphQlRequestDto
                     capturedRequests += request
-                    val ids =
-                        request.variables
-                            ?.get("ids")
-                            ?.jsonArray
-                            .orEmpty()
-                            .map { it.jsonPrimitive.content }
-                    val nodesJson =
-                        ids.joinToString(",") { id ->
-                            """
-                            {
-                              "id": "$id",
-                              "isMinimized": ${id == "IC_2"},
-                              "minimizedReason": ${if (id == "IC_2") "\"SPAM\"" else "null"},
-                              "viewerCanMinimize": ${id != "IC_2"},
-                              "viewerCanUnminimize": ${id == "IC_2"}
-                            }
-                            """.trimIndent()
-                        }
-                    parseJson("""{"data":{"nodes":[$nodesJson]}}""")
+                    val ids = requestStringArrayVar(request, "ids")
+                    parseJson("""{"data":{"nodes":[${ids.joinToString(",") { moderationNodeJson(it) }}]}}""")
                 }
             val repository = createRepository(api)
             val inputIds = (1..105).map { "IC_$it" } + listOf("IC_1", "  ", "")
@@ -54,22 +37,8 @@ class GraphQlModerationRepositoryTest {
             val states = repository.getCommentModerationStates(inputIds).getOrThrow()
 
             assertEquals(2, capturedRequests.size)
-            assertEquals(
-                100,
-                capturedRequests[0]
-                    .variables
-                    ?.get("ids")
-                    ?.jsonArray
-                    ?.size,
-            )
-            assertEquals(
-                5,
-                capturedRequests[1]
-                    .variables
-                    ?.get("ids")
-                    ?.jsonArray
-                    ?.size,
-            )
+            assertEquals(100, requestStringArrayVar(capturedRequests[0], "ids").size)
+            assertEquals(5, requestStringArrayVar(capturedRequests[1], "ids").size)
             assertEquals(105, states.size)
             assertEquals(
                 CommentModerationState(
@@ -113,39 +82,9 @@ class GraphQlModerationRepositoryTest {
                     val request = args?.get(0) as GraphQlRequestDto
                     capturedRequests += request
                     if (request.query.contains("unminimizeComment(")) {
-                        parseJson(
-                            """
-                            {
-                              "data": {
-                                "unminimizeComment": {
-                                  "unminimizedComment": {
-                                    "isMinimized": false,
-                                    "minimizedReason": null,
-                                    "viewerCanMinimize": true,
-                                    "viewerCanUnminimize": false
-                                  }
-                                }
-                              }
-                            }
-                            """.trimIndent(),
-                        )
+                        unminimizeResponseJson()
                     } else {
-                        parseJson(
-                            """
-                            {
-                              "data": {
-                                "minimizeComment": {
-                                  "minimizedComment": {
-                                    "isMinimized": true,
-                                    "minimizedReason": "OFF_TOPIC",
-                                    "viewerCanMinimize": false,
-                                    "viewerCanUnminimize": true
-                                  }
-                                }
-                              }
-                            }
-                            """.trimIndent(),
-                        )
+                        minimizeResponseJson()
                     }
                 }
             val repository = createRepository(api)
@@ -154,34 +93,13 @@ class GraphQlModerationRepositoryTest {
             assertTrue(minimized.isMinimized)
             assertEquals("OFF_TOPIC", minimized.minimizedReason)
             assertTrue(minimized.viewerCanUnminimize)
-            assertEquals(
-                "IC_42",
-                capturedRequests[0]
-                    .variables
-                    ?.get("subjectId")
-                    ?.jsonPrimitive
-                    ?.content,
-            )
-            assertEquals(
-                "OFF_TOPIC",
-                capturedRequests[0]
-                    .variables
-                    ?.get("classifier")
-                    ?.jsonPrimitive
-                    ?.content,
-            )
+            assertEquals("IC_42", requestStringVar(capturedRequests[0], "subjectId"))
+            assertEquals("OFF_TOPIC", requestStringVar(capturedRequests[0], "classifier"))
 
             val unminimized = repository.unminimizeComment("IC_42").getOrThrow()
             assertFalse(unminimized.isMinimized)
             assertTrue(unminimized.viewerCanMinimize)
-            assertEquals(
-                "IC_42",
-                capturedRequests[1]
-                    .variables
-                    ?.get("subjectId")
-                    ?.jsonPrimitive
-                    ?.content,
-            )
+            assertEquals("IC_42", requestStringVar(capturedRequests[1], "subjectId"))
         }
 
     @Test
@@ -310,6 +228,72 @@ class GraphQlModerationRepositoryTest {
         } as T
 
     private fun parseJson(raw: String): JsonObject = Json.decodeFromString(JsonObject.serializer(), raw)
+
+    private fun requestStringVar(
+        request: GraphQlRequestDto,
+        key: String,
+    ): String? =
+        request.variables
+            ?.get(key)
+            ?.jsonPrimitive
+            ?.content
+
+    private fun requestStringArrayVar(
+        request: GraphQlRequestDto,
+        key: String,
+    ): List<String> =
+        request.variables
+            ?.get(key)
+            ?.jsonArray
+            .orEmpty()
+            .map { it.jsonPrimitive.content }
+
+    private fun moderationNodeJson(id: String): String =
+        """
+        {
+          "id": "$id",
+          "isMinimized": ${id == "IC_2"},
+          "minimizedReason": ${if (id == "IC_2") "\"SPAM\"" else "null"},
+          "viewerCanMinimize": ${id != "IC_2"},
+          "viewerCanUnminimize": ${id == "IC_2"}
+        }
+        """.trimIndent()
+
+    private fun minimizeResponseJson(): JsonObject =
+        parseJson(
+            """
+            {
+              "data": {
+                "minimizeComment": {
+                  "minimizedComment": {
+                    "isMinimized": true,
+                    "minimizedReason": "OFF_TOPIC",
+                    "viewerCanMinimize": false,
+                    "viewerCanUnminimize": true
+                  }
+                }
+              }
+            }
+            """.trimIndent(),
+        )
+
+    private fun unminimizeResponseJson(): JsonObject =
+        parseJson(
+            """
+            {
+              "data": {
+                "unminimizeComment": {
+                  "unminimizedComment": {
+                    "isMinimized": false,
+                    "minimizedReason": null,
+                    "viewerCanMinimize": true,
+                    "viewerCanUnminimize": false
+                  }
+                }
+              }
+            }
+            """.trimIndent(),
+        )
 
     private class FakeModerationPreferences(
         private val token: String?,

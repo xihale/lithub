@@ -58,6 +58,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -1529,106 +1530,132 @@ internal fun PrReviewersSummaryStrip(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             reviews.forEach { review ->
-                val normalizedState = review.state.uppercase()
-                val isDismissible =
-                    canDismissReviews &&
-                        onDismissReview != null &&
-                        review.nodeId.isNotBlank() &&
-                        isDismissibleReviewState(normalizedState)
-                var menuExpanded by remember(review.id, review.nodeId, review.state) { mutableStateOf(false) }
-                val (icon, tint, label) =
-                    when (normalizedState) {
-                        "APPROVED" -> Triple(LitHubIcons.CheckCircle, extended.emerald, "Approved")
-                        "CHANGES_REQUESTED" -> Triple(LitHubIcons.ErrorOutline, extended.coral, "Changes requested")
-                        "DISMISSED" -> Triple(LitHubIcons.Close, extended.textTertiary, "Dismissed")
-                        else ->
-                            Triple(
-                                LitHubIcons.ChatBubbleOutline,
-                                MaterialTheme.colorScheme.onSurfaceVariant,
-                                "Commented",
-                            )
-                    }
-                val chipContainer =
-                    when (normalizedState) {
-                        "APPROVED" -> extended.emeraldContainer.copy(alpha = 0.45f)
-                        "CHANGES_REQUESTED" -> extended.coralContainer.copy(alpha = 0.45f)
-                        else -> extended.surfaceInset
-                    }
-                Box {
-                    Surface(
-                        onClick = {
-                            if (isDismissible) {
-                                menuExpanded = true
-                            } else {
-                                onUserClick(review.reviewerLogin)
-                            }
-                        },
-                        shape = LitHubControlShape,
-                        color = chipContainer,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            val normalizedWebBase =
-                                GitHubUrlBuilder.normalizeWebBaseUrl(LocalGitHubWebBaseUrl.current)
-                            LitHubAvatar(
-                                avatarUrl =
-                                    review.reviewerAvatarUrl.ifBlank {
-                                        "$normalizedWebBase/${review.reviewerLogin}.png"
-                                    },
-                                fallbackName = review.reviewerLogin,
-                                size = 16.dp,
-                            )
-                            Text(
-                                text = review.reviewerLogin,
-                                style = LitHubMetaTextStyle.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = label,
-                                tint = tint,
-                                modifier = Modifier.size(13.dp),
-                            )
-                            Text(
-                                text = label,
-                                style = LitHubMetaTextStyle,
-                                color = tint,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                    if (isDismissible) {
-                        LitHubDropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                        ) {
-                            LitHubDropdownMenuItem(
-                                text = stringResource(R.string.pr_action_view_profile),
-                                leadingIcon = LitHubIcons.Person,
-                                onClick = {
-                                    menuExpanded = false
-                                    onUserClick(review.reviewerLogin)
-                                },
-                            )
-                            LitHubDropdownMenuItem(
-                                text = stringResource(R.string.pr_action_dismiss_review),
-                                leadingIcon = LitHubIcons.Close,
-                                destructive = true,
-                                onClick = {
-                                    menuExpanded = false
-                                    onDismissReview(review)
-                                },
-                            )
-                        }
-                    }
-                }
+                ReviewerSummaryChip(
+                    review = review,
+                    canDismissReviews = canDismissReviews,
+                    onUserClick = onUserClick,
+                    onDismissReview = onDismissReview,
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun ReviewerSummaryChip(
+    review: PrReviewSummary,
+    canDismissReviews: Boolean,
+    onUserClick: (String) -> Unit,
+    onDismissReview: ((PrReviewSummary) -> Unit)?,
+) {
+    val extended = LitHubTheme.extendedColors
+    val normalizedState = review.state.uppercase()
+    val isDismissible =
+        canDismissReviews &&
+            onDismissReview != null &&
+            review.nodeId.isNotBlank() &&
+            isDismissibleReviewState(normalizedState)
+    var menuExpanded by remember(review.id, review.nodeId, review.state) { mutableStateOf(false) }
+    val (icon, tint, label) =
+        when (normalizedState) {
+            "APPROVED" -> Triple(LitHubIcons.CheckCircle, extended.emerald, "Approved")
+            "CHANGES_REQUESTED" -> Triple(LitHubIcons.ErrorOutline, extended.coral, "Changes requested")
+            "DISMISSED" -> Triple(LitHubIcons.Close, extended.textTertiary, "Dismissed")
+            else -> Triple(LitHubIcons.ChatBubbleOutline, MaterialTheme.colorScheme.onSurfaceVariant, "Commented")
+        }
+    val chipContainer =
+        when (normalizedState) {
+            "APPROVED" -> extended.emeraldContainer.copy(alpha = 0.45f)
+            "CHANGES_REQUESTED" -> extended.coralContainer.copy(alpha = 0.45f)
+            else -> extended.surfaceInset
+        }
+    Box {
+        Surface(
+            onClick = { if (isDismissible) menuExpanded = true else onUserClick(review.reviewerLogin) },
+            shape = LitHubControlShape,
+            color = chipContainer,
+        ) {
+            ReviewerSummaryChipContent(review = review, icon = icon, tint = tint, label = label)
+        }
+        if (isDismissible) {
+            ReviewerSummaryDismissMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+                onViewProfile = {
+                    menuExpanded = false
+                    onUserClick(review.reviewerLogin)
+                },
+                onDismissReview = {
+                    menuExpanded = false
+                    onDismissReview(review)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReviewerSummaryChipContent(
+    review: PrReviewSummary,
+    icon: ImageVector,
+    tint: Color,
+    label: String,
+) {
+    Row(
+        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val normalizedWebBase = GitHubUrlBuilder.normalizeWebBaseUrl(LocalGitHubWebBaseUrl.current)
+        LitHubAvatar(
+            avatarUrl = review.reviewerAvatarUrl.ifBlank { "$normalizedWebBase/${review.reviewerLogin}.png" },
+            fallbackName = review.reviewerLogin,
+            size = 16.dp,
+        )
+        Text(
+            text = review.reviewerLogin,
+            style = LitHubMetaTextStyle.copy(fontWeight = FontWeight.Medium),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(13.dp),
+        )
+        Text(
+            text = label,
+            style = LitHubMetaTextStyle,
+            color = tint,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun ReviewerSummaryDismissMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    onViewProfile: () -> Unit,
+    onDismissReview: () -> Unit,
+) {
+    LitHubDropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+    ) {
+        LitHubDropdownMenuItem(
+            text = stringResource(R.string.pr_action_view_profile),
+            leadingIcon = LitHubIcons.Person,
+            onClick = onViewProfile,
+        )
+        LitHubDropdownMenuItem(
+            text = stringResource(R.string.pr_action_dismiss_review),
+            leadingIcon = LitHubIcons.Close,
+            destructive = true,
+            onClick = onDismissReview,
+        )
     }
 }
 
@@ -2808,9 +2835,7 @@ internal fun DetailCommentCard(
         }
     val isHighlightedRole =
         remember(roleLabel) {
-            roleLabel.equals("Author", ignoreCase = true) ||
-                roleLabel.equals("Owner", ignoreCase = true) ||
-                roleLabel.equals("Maintainer", ignoreCase = true)
+            roleLabel.lowercase() in HIGHLIGHTED_COMMENT_ROLES
         }
     val resolvedSurface =
         if (surfaceColor != Color.Unspecified) {
@@ -2829,8 +2854,8 @@ internal fun DetailCommentCard(
         label = highlightLabel,
     )
 
-    val canMinimize = comment.nodeId.isNotBlank() && comment.viewerCanMinimize && !comment.isMinimized
-    val canUnminimize = comment.nodeId.isNotBlank() && comment.viewerCanUnminimize && comment.isMinimized
+    val canMinimize = comment.canMinimizeNow
+    val canUnminimize = comment.canUnminimizeNow
 
     val commentContent: @Composable () -> Unit = {
         Column(
@@ -2964,6 +2989,8 @@ internal fun DetailCommentCard(
         }
     }
 }
+
+private val HIGHLIGHTED_COMMENT_ROLES = setOf("author", "owner", "maintainer")
 
 /**
  * Whisper-quiet floating pill to exit explicit Immersive Reading mode.

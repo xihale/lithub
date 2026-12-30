@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubCommentTextArea
+import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -340,5 +341,49 @@ private fun ModerationSubmitButton(
         } else {
             Text(stringResource(labelRes))
         }
+    }
+}
+
+@Composable
+internal fun DetailCommentDialogsHost(
+    deletingCommentId: Long?,
+    isDeletingComment: Boolean,
+    onDismissDeleteComment: () -> Unit,
+    onConfirmDeleteComment: () -> Unit,
+    isLockDialogOpen: Boolean,
+    isUpdatingLock: Boolean,
+    onDismissLockDialog: () -> Unit,
+    onConfirmLock: (String?) -> Unit,
+    minimizingCommentNodeId: String?,
+    isMinimizingComment: Boolean,
+    onDismissMinimizeComment: () -> Unit,
+    onConfirmMinimizeComment: (String) -> Unit,
+) {
+    if (deletingCommentId != null) {
+        LitHubDestructiveConfirmDialog(
+            title = stringResource(R.string.pr_delete_comment_title),
+            message = stringResource(R.string.pr_delete_comment_body),
+            confirmLabel = stringResource(R.string.pr_action_delete),
+            dismissLabel = stringResource(R.string.pr_action_cancel),
+            isLoading = isDeletingComment,
+            onConfirm = onConfirmDeleteComment,
+            onDismiss = onDismissDeleteComment,
+        )
+    }
+
+    if (isLockDialogOpen) {
+        LockConversationDialog(
+            isSubmitting = isUpdatingLock,
+            onDismiss = onDismissLockDialog,
+            onConfirm = onConfirmLock,
+        )
+    }
+
+    if (minimizingCommentNodeId != null) {
+        MinimizeCommentDialog(
+            isSubmitting = isMinimizingComment,
+            onDismiss = onDismissMinimizeComment,
+            onConfirm = onConfirmMinimizeComment,
+        )
     }
 }
