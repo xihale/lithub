@@ -1,6 +1,7 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.model.CommentModerationState
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.PrTimelineEvent
@@ -28,6 +29,7 @@ internal class ThreadTimelineCoordinator(
     private val repository: LitHubRepository,
     private val scope: CoroutineScope,
     private val onSeedParticipants: (List<SimpleUser>) -> Unit = {},
+    private val onModerationStatesHydrated: (Map<String, CommentModerationState>) -> Unit = {},
     private val onStateChanged: (ThreadTimelineState) -> Unit = {},
 ) {
     private val _state = MutableStateFlow(ThreadTimelineState())
@@ -35,10 +37,12 @@ internal class ThreadTimelineCoordinator(
 
     private var timelineJob: Job? = null
     private var loadMoreTimelineJob: Job? = null
+    private var moderationHydrationJob: Job? = null
 
     fun reset() {
         timelineJob?.cancel()
         loadMoreTimelineJob?.cancel()
+        moderationHydrationJob?.cancel()
         val next = ThreadTimelineState()
         _state.value = next
         onStateChanged(next)
@@ -88,6 +92,7 @@ internal class ThreadTimelineCoordinator(
                                     timelineLoadMoreError = null,
                                 )
                             }
+                            hydrateCommentModerationStates(pageResult.items, isActiveThread)
                         }
                     }.onFailure { error ->
                         if (isActiveThread()) {
@@ -157,6 +162,7 @@ internal class ThreadTimelineCoordinator(
                                     timelineLoadMoreError = null,
                                 )
                             }
+                            hydrateCommentModerationStates(pageResult.items, isActiveThread)
                         }
                     }.onFailure { error ->
                         if (isActiveThread()) {
@@ -204,6 +210,7 @@ internal class ThreadTimelineCoordinator(
                                     timelineHasMore = merged.timelineHasMore,
                                 )
                             }
+                            hydrateCommentModerationStates(pageResult.items, isActiveThread)
                         }
                     }
             }
@@ -214,7 +221,63 @@ internal class ThreadTimelineCoordinator(
             state.copy(timelineEvents = transform(state.timelineEvents))
         }
     }
+
+    private fun hydrateCommentModerationStates(
+        events: List<PrTimelineEvent>,
+        isActiveThread: () -> Boolean,
+    ) {
+        val nodeIds =
+            events
+                .asSequence()
+                .filter { it.eventType.equals("commented", ignoreCase = true) && it.nodeId.isNotBlank() }
+                .map { it.nodeId }
+                .distinct()
+                .toList()
+        if (nodeIds.isEmpty()) return
+        moderationHydrationJob?.cancel()
+        moderationHydrationJob =
+            scope.launch {
+                repository
+                    .getCommentModerationStates(nodeIds)
+                    .onSuccess { states ->
+                        if (states.isEmpty() || !isActiveThread()) return@onSuccess
+                        updateTimelineState(_state, onStateChanged) { current ->
+                            current.copy(
+                                timelineEvents =
+                                    current.timelineEvents.map { event ->
+                                        val moderation =
+                                            event.nodeId.takeIf { it.isNotBlank() }?.let { states[it] }
+                                        if (moderation != null) {
+                                            event.applyModerationState(moderation)
+                                        } else {
+                                            event
+                                        }
+                                    },
+                            )
+                        }
+                        onModerationStatesHydrated(states)
+                    }
+            }
+    }
 }
+
+internal fun PrTimelineEvent.applyModerationState(state: CommentModerationState): PrTimelineEvent =
+    copy(
+        isMinimized = state.isMinimized,
+        minimizedReason = state.minimizedReason,
+        viewerCanMinimize = state.viewerCanMinimize,
+        viewerCanUnminimize = state.viewerCanUnminimize,
+    )
+
+internal fun com.lithub.android.core.model.TimelineComment.applyModerationState(
+    state: CommentModerationState,
+): com.lithub.android.core.model.TimelineComment =
+    copy(
+        isMinimized = state.isMinimized,
+        minimizedReason = state.minimizedReason,
+        viewerCanMinimize = state.viewerCanMinimize,
+        viewerCanUnminimize = state.viewerCanUnminimize,
+    )
 
 private fun seedTimelineParticipants(
     events: List<PrTimelineEvent>,

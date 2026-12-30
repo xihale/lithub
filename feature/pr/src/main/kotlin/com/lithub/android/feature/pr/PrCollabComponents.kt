@@ -573,6 +573,11 @@ internal fun CommentOverflowMenu(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    showQuoteReply: Boolean = true,
+    canMinimize: Boolean = false,
+    canUnminimize: Boolean = false,
+    onMinimize: (() -> Unit)? = null,
+    onUnminimize: (() -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     var expanded by remember { mutableStateOf(false) }
@@ -589,34 +594,83 @@ internal fun CommentOverflowMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            LitHubDropdownMenuItem(
-                text = stringResource(R.string.pr_quote_reply),
-                leadingIcon = LitHubIcons.ChatBubbleOutline,
-                onClick = {
-                    expanded = false
-                    onQuoteReply()
-                },
+            CommentOverflowMenuItems(
+                showQuoteReply = showQuoteReply,
+                canMinimize = canMinimize,
+                canUnminimize = canUnminimize,
+                canEditOrDelete = canEditOrDelete,
+                onDismiss = { expanded = false },
+                onQuoteReply = onQuoteReply,
+                onMinimize = onMinimize,
+                onUnminimize = onUnminimize,
+                onEdit = onEdit,
+                onDelete = onDelete,
             )
-            if (canEditOrDelete) {
-                LitHubDropdownMenuItem(
-                    text = stringResource(R.string.pr_action_edit),
-                    leadingIcon = LitHubIcons.Edit,
-                    onClick = {
-                        expanded = false
-                        onEdit()
-                    },
-                )
-                LitHubDropdownMenuItem(
-                    text = stringResource(R.string.pr_action_delete),
-                    leadingIcon = LitHubIcons.DeleteOutline,
-                    destructive = true,
-                    onClick = {
-                        expanded = false
-                        onDelete()
-                    },
-                )
-            }
         }
+    }
+}
+
+@Composable
+private fun CommentOverflowMenuItems(
+    showQuoteReply: Boolean,
+    canMinimize: Boolean,
+    canUnminimize: Boolean,
+    canEditOrDelete: Boolean,
+    onDismiss: () -> Unit,
+    onQuoteReply: () -> Unit,
+    onMinimize: (() -> Unit)?,
+    onUnminimize: (() -> Unit)?,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    if (showQuoteReply) {
+        LitHubDropdownMenuItem(
+            text = stringResource(R.string.pr_quote_reply),
+            leadingIcon = LitHubIcons.ChatBubbleOutline,
+            onClick = {
+                onDismiss()
+                onQuoteReply()
+            },
+        )
+    }
+    if (canMinimize && onMinimize != null) {
+        LitHubDropdownMenuItem(
+            text = stringResource(R.string.pr_action_hide),
+            leadingIcon = LitHubIcons.VisibilityOff,
+            onClick = {
+                onDismiss()
+                onMinimize()
+            },
+        )
+    }
+    if (canUnminimize && onUnminimize != null) {
+        LitHubDropdownMenuItem(
+            text = stringResource(R.string.pr_action_unhide),
+            leadingIcon = LitHubIcons.Visibility,
+            onClick = {
+                onDismiss()
+                onUnminimize()
+            },
+        )
+    }
+    if (canEditOrDelete) {
+        LitHubDropdownMenuItem(
+            text = stringResource(R.string.pr_action_edit),
+            leadingIcon = LitHubIcons.Edit,
+            onClick = {
+                onDismiss()
+                onEdit()
+            },
+        )
+        LitHubDropdownMenuItem(
+            text = stringResource(R.string.pr_action_delete),
+            leadingIcon = LitHubIcons.DeleteOutline,
+            destructive = true,
+            onClick = {
+                onDismiss()
+                onDelete()
+            },
+        )
     }
 }
 
@@ -1452,6 +1506,8 @@ internal fun PrReviewersSummaryStrip(
     reviews: List<PrReviewSummary>,
     onUserClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    canDismissReviews: Boolean = false,
+    onDismissReview: ((PrReviewSummary) -> Unit)? = null,
 ) {
     if (reviews.isEmpty()) return
     val extended = LitHubTheme.extendedColors
@@ -1474,6 +1530,12 @@ internal fun PrReviewersSummaryStrip(
         ) {
             reviews.forEach { review ->
                 val normalizedState = review.state.uppercase()
+                val isDismissible =
+                    canDismissReviews &&
+                        onDismissReview != null &&
+                        review.nodeId.isNotBlank() &&
+                        isDismissibleReviewState(normalizedState)
+                var menuExpanded by remember(review.id, review.nodeId, review.state) { mutableStateOf(false) }
                 val (icon, tint, label) =
                     when (normalizedState) {
                         "APPROVED" -> Triple(LitHubIcons.CheckCircle, extended.emerald, "Approved")
@@ -1492,44 +1554,77 @@ internal fun PrReviewersSummaryStrip(
                         "CHANGES_REQUESTED" -> extended.coralContainer.copy(alpha = 0.45f)
                         else -> extended.surfaceInset
                     }
-                Surface(
-                    onClick = { onUserClick(review.reviewerLogin) },
-                    shape = LitHubControlShape,
-                    color = chipContainer,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Box {
+                    Surface(
+                        onClick = {
+                            if (isDismissible) {
+                                menuExpanded = true
+                            } else {
+                                onUserClick(review.reviewerLogin)
+                            }
+                        },
+                        shape = LitHubControlShape,
+                        color = chipContainer,
                     ) {
-                        val normalizedWebBase = GitHubUrlBuilder.normalizeWebBaseUrl(LocalGitHubWebBaseUrl.current)
-                        LitHubAvatar(
-                            avatarUrl =
-                                review.reviewerAvatarUrl.ifBlank {
-                                    "$normalizedWebBase/${review.reviewerLogin}.png"
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            val normalizedWebBase =
+                                GitHubUrlBuilder.normalizeWebBaseUrl(LocalGitHubWebBaseUrl.current)
+                            LitHubAvatar(
+                                avatarUrl =
+                                    review.reviewerAvatarUrl.ifBlank {
+                                        "$normalizedWebBase/${review.reviewerLogin}.png"
+                                    },
+                                fallbackName = review.reviewerLogin,
+                                size = 16.dp,
+                            )
+                            Text(
+                                text = review.reviewerLogin,
+                                style = LitHubMetaTextStyle.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = label,
+                                tint = tint,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = label,
+                                style = LitHubMetaTextStyle,
+                                color = tint,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    if (isDismissible) {
+                        LitHubDropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                        ) {
+                            LitHubDropdownMenuItem(
+                                text = stringResource(R.string.pr_action_view_profile),
+                                leadingIcon = LitHubIcons.Person,
+                                onClick = {
+                                    menuExpanded = false
+                                    onUserClick(review.reviewerLogin)
                                 },
-                            fallbackName = review.reviewerLogin,
-                            size = 16.dp,
-                        )
-                        Text(
-                            text = review.reviewerLogin,
-                            style = LitHubMetaTextStyle.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = label,
-                            tint = tint,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Text(
-                            text = label,
-                            style = LitHubMetaTextStyle,
-                            color = tint,
-                            maxLines = 1,
-                        )
+                            )
+                            LitHubDropdownMenuItem(
+                                text = stringResource(R.string.pr_action_dismiss_review),
+                                leadingIcon = LitHubIcons.Close,
+                                destructive = true,
+                                onClick = {
+                                    menuExpanded = false
+                                    onDismissReview(review)
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -2512,6 +2607,11 @@ internal fun PrTimelineEvent.toTimelineComment(): TimelineComment =
         authorAvatarUrl = actorAvatarUrl,
         databaseId = id.toLongOrNull() ?: 0L,
         viewerReactions = viewerReactions,
+        nodeId = nodeId,
+        isMinimized = isMinimized,
+        minimizedReason = minimizedReason,
+        viewerCanMinimize = viewerCanMinimize,
+        viewerCanUnminimize = viewerCanUnminimize,
     )
 
 internal fun partitionDetailTimeline(
@@ -2688,6 +2788,8 @@ internal fun DetailCommentCard(
     modifier: Modifier = Modifier,
     pageWebUrl: String? = null,
     codeSnippetContent: (@Composable (String) -> Unit)? = null,
+    onMinimizeClick: (() -> Unit)? = null,
+    onUnminimizeClick: (() -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val relativeTime = rememberFormattedRelativeTime(comment.createdAtRelative)
@@ -2727,113 +2829,138 @@ internal fun DetailCommentCard(
         label = highlightLabel,
     )
 
-    Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .background(targetSurface),
-    ) {
+    val canMinimize = comment.nodeId.isNotBlank() && comment.viewerCanMinimize && !comment.isMinimized
+    val canUnminimize = comment.nodeId.isNotBlank() && comment.viewerCanUnminimize && comment.isMinimized
+
+    val commentContent: @Composable () -> Unit = {
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(top = 14.dp, bottom = 12.dp),
+                    .background(targetSurface),
         ) {
-            Row(
+            Column(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(top = 14.dp, bottom = 12.dp),
             ) {
-                LitHubAvatar(
-                    avatarUrl = commentAvatarUrl,
-                    fallbackName = comment.authorLogin,
-                    size = 24.dp,
-                    onClick = { onUserClick(comment.authorLogin) },
-                )
                 Row(
-                    modifier = Modifier.weight(1f),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = comment.authorLogin,
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier =
-                            Modifier
-                                .weight(1f, fill = false)
-                                .clickable { onUserClick(comment.authorLogin) },
+                    LitHubAvatar(
+                        avatarUrl = commentAvatarUrl,
+                        fallbackName = comment.authorLogin,
+                        size = 24.dp,
+                        onClick = { onUserClick(comment.authorLogin) },
                     )
-                    if (showPendingSyncBadge && comment.isPendingSync) {
-                        FlatStatusTag(
-                            label = stringResource(R.string.pr_status_queued),
-                            tone = LitHubStatusTone.NEUTRAL,
-                        )
-                    }
-                    if (roleLabel.isNotBlank()) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         Text(
-                            text = roleLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color =
-                                if (isHighlightedRole) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    extended.textTertiary
-                                },
+                            text = comment.authorLogin,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier =
+                                Modifier
+                                    .weight(1f, fill = false)
+                                    .clickable { onUserClick(comment.authorLogin) },
                         )
+                        if (showPendingSyncBadge && comment.isPendingSync) {
+                            FlatStatusTag(
+                                label = stringResource(R.string.pr_status_queued),
+                                tone = LitHubStatusTone.NEUTRAL,
+                            )
+                        }
+                        if (roleLabel.isNotBlank()) {
+                            Text(
+                                text = roleLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color =
+                                    if (isHighlightedRole) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        extended.textTertiary
+                                    },
+                                maxLines = 1,
+                            )
+                        }
+                        if (relativeTime.isNotBlank()) {
+                            Text(
+                                text = "· $relativeTime",
+                                style = LitHubMetaTextStyle,
+                                color = extended.textTertiary,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
-                    if (relativeTime.isNotBlank()) {
-                        Text(
-                            text = "· $relativeTime",
-                            style = LitHubMetaTextStyle,
-                            color = extended.textTertiary,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
+
+                    CommentOverflowMenu(
+                        canEditOrDelete = canEditOrDelete,
+                        onQuoteReply = onQuoteReplyClick,
+                        onEdit = onEditClick,
+                        onDelete = onDeleteClick,
+                        canMinimize = canMinimize,
+                        canUnminimize = canUnminimize,
+                        onMinimize = onMinimizeClick,
+                        onUnminimize = onUnminimizeClick,
+                    )
                 }
 
-                CommentOverflowMenu(
-                    canEditOrDelete = canEditOrDelete,
-                    onQuoteReply = onQuoteReplyClick,
-                    onEdit = onEditClick,
-                    onDelete = onDeleteClick,
+                Spacer(modifier = Modifier.height(8.dp))
+
+                CollapsibleLitHubMarkdown(
+                    markdown = comment.body,
+                    baseRawImageUrl = baseRawImageUrl,
+                    baseWebUrl = baseWebUrl,
+                    pageWebUrl = pageWebUrl,
+                    contentHorizontalPadding = 16.dp,
+                    onLinkClick = onOpenUrl,
+                    onUserClick = onUserClick,
+                    onTaskCheckboxToggle = onTaskCheckboxToggle,
+                )
+
+                if (codeSnippetContent != null && !comment.codeSnippet.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    codeSnippetContent(comment.codeSnippet!!)
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                CommentReactionBar(
+                    reactions = comment.reactions,
+                    viewerReactions = comment.viewerReactions,
+                    onToggleReaction = onToggleReaction,
+                    onReply = onReplyClick,
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
+        }
+    }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            CollapsibleLitHubMarkdown(
-                markdown = comment.body,
-                baseRawImageUrl = baseRawImageUrl,
-                baseWebUrl = baseWebUrl,
-                pageWebUrl = pageWebUrl,
-                contentHorizontalPadding = 16.dp,
-                onLinkClick = onOpenUrl,
-                onUserClick = onUserClick,
-                onTaskCheckboxToggle = onTaskCheckboxToggle,
-            )
-
-            if (codeSnippetContent != null && !comment.codeSnippet.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                codeSnippetContent(comment.codeSnippet!!)
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            CommentReactionBar(
-                reactions = comment.reactions,
-                viewerReactions = comment.viewerReactions,
-                onToggleReaction = onToggleReaction,
-                onReply = onReplyClick,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
+    if (comment.isMinimized) {
+        MinimizedCommentCard(
+            commentKey = comment.nodeId.ifBlank { comment.id },
+            minimizedReason = comment.minimizedReason,
+            canUnminimize = canUnminimize,
+            onUnminimize = onUnminimizeClick,
+            surfaceColor = targetSurface,
+            modifier = modifier,
+            revealedContent = commentContent,
+        )
+    } else {
+        Box(modifier = modifier.fillMaxWidth()) {
+            commentContent()
         }
     }
 }

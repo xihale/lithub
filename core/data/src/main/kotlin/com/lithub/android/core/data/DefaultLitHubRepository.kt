@@ -38,6 +38,7 @@ import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.CodeTheme
+import com.lithub.android.core.model.CommentModerationState
 import com.lithub.android.core.model.CommentReaction
 import com.lithub.android.core.model.CommitCommentItem
 import com.lithub.android.core.model.CommitDetail
@@ -5870,6 +5871,120 @@ class DefaultLitHubRepository private constructor(
                 ).map { it.toPrReviewSummary() }
         }
 
+    override suspend fun getCommentModerationStates(
+        nodeIds: List<String>,
+    ): Result<Map<String, CommentModerationState>> =
+        runCatchingLogged("Failed to fetch comment moderation states (%d ids)", nodeIds.size) {
+            val cleanIds =
+                nodeIds
+                    .asSequence()
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .toList()
+            if (cleanIds.isEmpty()) return@runCatchingLogged emptyMap()
+            if (preferences.getAccessToken().isNullOrBlank()) return@runCatchingLogged emptyMap()
+            val merged = LinkedHashMap<String, CommentModerationState>(cleanIds.size)
+            for (chunk in cleanIds.chunked(GRAPHQL_MODERATION_BATCH_SIZE)) {
+                val response =
+                    executeGraphQlChecked(
+                        query = GRAPHQL_FETCH_COMMENT_MODERATION_STATES,
+                        variables =
+                            buildJsonObject {
+                                put("ids", JsonArray(chunk.map(::JsonPrimitive)))
+                            },
+                    )
+                merged.putAll(response.parseCommentModerationStates())
+            }
+            merged
+        }
+
+    override suspend fun minimizeComment(
+        subjectId: String,
+        classifier: String,
+    ): Result<CommentModerationState> =
+        runCatchingLogged("Failed to minimize comment %s", subjectId) {
+            requireSignedIn("minimize comment")
+            val cleanSubjectId = subjectId.trim()
+            val normalizedClassifier = classifier.trim().uppercase(Locale.US)
+            require(cleanSubjectId.isNotEmpty()) { "Comment node ID is required" }
+            require(normalizedClassifier.isNotEmpty()) { "Moderation classifier is required" }
+            val response =
+                executeGraphQlChecked(
+                    query = GRAPHQL_MINIMIZE_COMMENT,
+                    variables =
+                        buildJsonObject {
+                            put("subjectId", cleanSubjectId)
+                            put("classifier", normalizedClassifier)
+                        },
+                )
+            val state =
+                response.parseCommentModerationMutationState(
+                    mutationKey = "minimizeComment",
+                    payloadKey = "minimizedComment",
+                    subjectId = cleanSubjectId,
+                    defaultMinimized = true,
+                    fallbackReason = normalizedClassifier,
+                )
+            invalidatePrReviewThreadsCacheForComment(cleanSubjectId)
+            state
+        }
+
+    override suspend fun unminimizeComment(subjectId: String): Result<CommentModerationState> =
+        runCatchingLogged("Failed to unminimize comment %s", subjectId) {
+            requireSignedIn("unminimize comment")
+            val cleanSubjectId = subjectId.trim()
+            require(cleanSubjectId.isNotEmpty()) { "Comment node ID is required" }
+            val response =
+                executeGraphQlChecked(
+                    query = GRAPHQL_UNMINIMIZE_COMMENT,
+                    variables = buildJsonObject { put("subjectId", cleanSubjectId) },
+                )
+            val state =
+                response.parseCommentModerationMutationState(
+                    mutationKey = "unminimizeComment",
+                    payloadKey = "unminimizedComment",
+                    subjectId = cleanSubjectId,
+                    defaultMinimized = false,
+                )
+            invalidatePrReviewThreadsCacheForComment(cleanSubjectId)
+            state
+        }
+
+    override suspend fun dismissPullRequestReview(
+        pullRequestReviewId: String,
+        message: String,
+    ): Result<Unit> =
+        runCatchingLogged("Failed to dismiss pull request review %s", pullRequestReviewId) {
+            requireSignedIn("dismiss pull request review")
+            val cleanReviewId = pullRequestReviewId.trim()
+            val cleanMessage = message.trim()
+            require(cleanReviewId.isNotEmpty()) { "Pull request review node ID is required" }
+            require(cleanMessage.isNotEmpty()) { "Dismissal message is required" }
+            val response =
+                executeGraphQlChecked(
+                    query = GRAPHQL_DISMISS_PR_REVIEW,
+                    variables =
+                        buildJsonObject {
+                            put("pullRequestReviewId", cleanReviewId)
+                            put("message", cleanMessage)
+                        },
+                )
+            check((response["data"] as? JsonObject)?.get("dismissPullRequestReview") != null) {
+                "Failed to dismiss pull request review"
+            }
+        }
+
+    private fun invalidatePrReviewThreadsCacheForComment(commentNodeId: String) {
+        memoryCache.prReviewThreads.invalidateWhere { _, threads ->
+            threads.any { thread ->
+                thread.comments.any { comment ->
+                    comment.nodeId == commentNodeId || comment.id == commentNodeId
+                }
+            }
+        }
+    }
+
     override suspend fun replyToReviewThread(
         threadId: String,
         body: String,
@@ -9157,6 +9272,61 @@ mutation(${'$'}pullRequestReviewId: ID!) {
 }
 """
 
+private const val GRAPHQL_MODERATION_BATCH_SIZE = 100
+
+private const val GRAPHQL_FETCH_COMMENT_MODERATION_STATES = """
+query(${'$'}ids: [ID!]!) {
+  nodes(ids: ${'$'}ids) {
+    ... on Node {
+      id
+    }
+    ... on Minimizable {
+      isMinimized
+      minimizedReason
+      viewerCanMinimize
+      viewerCanUnminimize
+    }
+  }
+}
+"""
+
+private const val GRAPHQL_MINIMIZE_COMMENT = """
+mutation(${'$'}subjectId: ID!, ${'$'}classifier: ReportedContentClassifiers!) {
+  minimizeComment(input: { subjectId: ${'$'}subjectId, classifier: ${'$'}classifier }) {
+    minimizedComment {
+      isMinimized
+      minimizedReason
+      viewerCanMinimize
+      viewerCanUnminimize
+    }
+  }
+}
+"""
+
+private const val GRAPHQL_UNMINIMIZE_COMMENT = """
+mutation(${'$'}subjectId: ID!) {
+  unminimizeComment(input: { subjectId: ${'$'}subjectId }) {
+    unminimizedComment {
+      isMinimized
+      minimizedReason
+      viewerCanMinimize
+      viewerCanUnminimize
+    }
+  }
+}
+"""
+
+private const val GRAPHQL_DISMISS_PR_REVIEW = """
+mutation(${'$'}pullRequestReviewId: ID!, ${'$'}message: String!) {
+  dismissPullRequestReview(input: { pullRequestReviewId: ${'$'}pullRequestReviewId, message: ${'$'}message }) {
+    pullRequestReview {
+      id
+      state
+    }
+  }
+}
+"""
+
 private const val GRAPHQL_FETCH_PR_REVIEW_THREADS = """
 query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}number: Int!) {
   repository(owner: ${'$'}owner, name: ${'$'}repo) {
@@ -9179,6 +9349,10 @@ query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}number: Int!) {
               body
               createdAt
               state
+              isMinimized
+              minimizedReason
+              viewerCanMinimize
+              viewerCanUnminimize
               pullRequestReview {
                 id
                 state
@@ -9218,6 +9392,10 @@ query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}number: Int!) {
               body
               createdAt
               state
+              isMinimized
+              minimizedReason
+              viewerCanMinimize
+              viewerCanUnminimize
               pullRequestReview {
                 id
                 state
@@ -9259,6 +9437,10 @@ mutation(${'$'}threadId: ID!, ${'$'}body: String!) {
       body
       createdAt
       state
+      isMinimized
+      minimizedReason
+      viewerCanMinimize
+      viewerCanUnminimize
       pullRequestReview {
         id
         state
@@ -9292,6 +9474,10 @@ mutation(${'$'}pullRequestId: ID, ${'$'}pullRequestReviewId: ID, ${'$'}path: Str
           body
           createdAt
           state
+          isMinimized
+          minimizedReason
+          viewerCanMinimize
+          viewerCanUnminimize
           pullRequestReview {
             id
             state

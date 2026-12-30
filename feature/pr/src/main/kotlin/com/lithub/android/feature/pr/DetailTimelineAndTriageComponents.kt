@@ -163,6 +163,8 @@ internal data class DetailCommentCallbacks(
     val onQuoteReplyClick: (String) -> Unit,
     val onEditClick: (TimelineComment) -> Unit,
     val onDeleteClick: (TimelineComment) -> Unit,
+    val onMinimizeClick: (TimelineComment) -> Unit = {},
+    val onUnminimizeClick: (TimelineComment) -> Unit = {},
 )
 
 @Immutable
@@ -238,6 +240,8 @@ private fun DetailTimelineCommentRow(
         onQuoteReplyClick = { commentCallbacks.onQuoteReplyClick(comment.body) },
         onEditClick = { commentCallbacks.onEditClick(comment) },
         onDeleteClick = { commentCallbacks.onDeleteClick(comment) },
+        onMinimizeClick = { commentCallbacks.onMinimizeClick(comment) },
+        onUnminimizeClick = { commentCallbacks.onUnminimizeClick(comment) },
         onToggleReaction = { apiContent -> commentCallbacks.onToggleReaction(comment, apiContent) },
         onTaskCheckboxToggle =
             if (canEditOrDelete && commentCallbacks.onToggleTaskCheckbox != null) {
@@ -485,6 +489,10 @@ internal fun DetailTriageAndCommentSheets(
     isUpdatingLock: Boolean,
     onDismissLockDialog: () -> Unit,
     onConfirmLock: (String?) -> Unit,
+    minimizingCommentNodeId: String? = null,
+    isMinimizingComment: Boolean = false,
+    onDismissMinimizeComment: () -> Unit = {},
+    onConfirmMinimizeComment: (String) -> Unit = {},
     composerExtras: DetailComposerExtras = DetailComposerExtras(),
 ) {
     activeTriagePicker?.let { pickerKind ->
@@ -526,6 +534,37 @@ internal fun DetailTriageAndCommentSheets(
         )
     }
 
+    DetailCommentDialogsHost(
+        deletingCommentId = deletingCommentId,
+        isDeletingComment = isDeletingComment,
+        onDismissDeleteComment = onDismissDeleteComment,
+        onConfirmDeleteComment = onConfirmDeleteComment,
+        isLockDialogOpen = isLockDialogOpen,
+        isUpdatingLock = isUpdatingLock,
+        onDismissLockDialog = onDismissLockDialog,
+        onConfirmLock = onConfirmLock,
+        minimizingCommentNodeId = minimizingCommentNodeId,
+        isMinimizingComment = isMinimizingComment,
+        onDismissMinimizeComment = onDismissMinimizeComment,
+        onConfirmMinimizeComment = onConfirmMinimizeComment,
+    )
+}
+
+@Composable
+private fun DetailCommentDialogsHost(
+    deletingCommentId: Long?,
+    isDeletingComment: Boolean,
+    onDismissDeleteComment: () -> Unit,
+    onConfirmDeleteComment: () -> Unit,
+    isLockDialogOpen: Boolean,
+    isUpdatingLock: Boolean,
+    onDismissLockDialog: () -> Unit,
+    onConfirmLock: (String?) -> Unit,
+    minimizingCommentNodeId: String?,
+    isMinimizingComment: Boolean,
+    onDismissMinimizeComment: () -> Unit,
+    onConfirmMinimizeComment: (String) -> Unit,
+) {
     if (deletingCommentId != null) {
         LitHubDestructiveConfirmDialog(
             title = stringResource(R.string.pr_delete_comment_title),
@@ -543,6 +582,14 @@ internal fun DetailTriageAndCommentSheets(
             isSubmitting = isUpdatingLock,
             onDismiss = onDismissLockDialog,
             onConfirm = onConfirmLock,
+        )
+    }
+
+    if (minimizingCommentNodeId != null) {
+        MinimizeCommentDialog(
+            isSubmitting = isMinimizingComment,
+            onDismiss = onDismissMinimizeComment,
+            onConfirm = onConfirmMinimizeComment,
         )
     }
 }
