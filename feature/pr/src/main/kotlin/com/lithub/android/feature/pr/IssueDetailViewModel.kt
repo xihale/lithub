@@ -10,6 +10,7 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.designsystem.component.toggleMarkdownTaskCheckbox
 import com.lithub.android.core.model.AuthState
+import com.lithub.android.core.model.CommentModerationState
 import com.lithub.android.core.model.ComposerTriggerKind
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
@@ -89,6 +90,8 @@ data class IssueDetailUiState(
     val isSavingCommentEdit: Boolean = false,
     val deletingCommentId: Long? = null,
     val isDeletingComment: Boolean = false,
+    val minimizingCommentNodeId: String? = null,
+    val isMinimizingComment: Boolean = false,
     // A7: Lock / unlock conversation
     val isLockDialogOpen: Boolean = false,
     val isUpdatingLock: Boolean = false,
@@ -208,6 +211,8 @@ class IssueDetailViewModel internal constructor(
                         isSavingCommentEdit = commentState.isSavingCommentEdit,
                         deletingCommentId = commentState.deletingCommentId,
                         isDeletingComment = commentState.isDeletingComment,
+                        minimizingCommentNodeId = commentState.minimizingCommentNodeId,
+                        isMinimizingComment = commentState.isMinimizingComment,
                     )
                 }
             },
@@ -220,6 +225,9 @@ class IssueDetailViewModel internal constructor(
             repository = repository,
             scope = scope,
             onSeedParticipants = autocompleteController::seedParticipants,
+            onModerationStatesHydrated = { states ->
+                applyHydratedModerationStatesToIssueComments(states)
+            },
             onStateChanged = { timelineState ->
                 _uiState.update {
                     it.copy(
@@ -1118,6 +1126,110 @@ class IssueDetailViewModel internal constructor(
                     },
                 ),
         )
+    }
+
+    fun requestMinimizeComment(comment: TimelineComment) = commentCoordinator.requestMinimizeComment(comment)
+
+    fun dismissMinimizeComment() = commentCoordinator.dismissMinimizeComment()
+
+    fun confirmMinimizeComment(classifier: String) {
+        val state = _uiState.value
+        val owner = state.owner
+        val repo = state.repo
+        val issueNumber = state.issueNumber
+        commentCoordinator.confirmMinimizeComment(
+            classifier = classifier,
+            isActiveThread = { matchesIssueCoordinates(owner, repo, issueNumber) },
+            callbacks =
+                ThreadCommentModerationCallbacks(
+                    onUpdated = { moderation, message ->
+                        applyIssueCommentModerationUpdate(owner, repo, issueNumber, moderation, message)
+                    },
+                    onError = { error ->
+                        _uiState.update { it.copy(snackbarError = error, snackbar = null) }
+                    },
+                ),
+        )
+    }
+
+    fun unminimizeComment(comment: TimelineComment) {
+        val state = _uiState.value
+        val owner = state.owner
+        val repo = state.repo
+        val issueNumber = state.issueNumber
+        commentCoordinator.unminimizeComment(
+            comment = comment,
+            isActiveThread = { matchesIssueCoordinates(owner, repo, issueNumber) },
+            callbacks =
+                ThreadCommentModerationCallbacks(
+                    onUpdated = { moderation, message ->
+                        applyIssueCommentModerationUpdate(owner, repo, issueNumber, moderation, message)
+                    },
+                    onError = { error ->
+                        _uiState.update { it.copy(snackbarError = error, snackbar = null) }
+                    },
+                ),
+        )
+    }
+
+    private fun applyHydratedModerationStatesToIssueComments(states: Map<String, CommentModerationState>) {
+        if (states.isEmpty()) return
+        _uiState.update { current ->
+            current.copy(
+                issue =
+                    current.issue?.let { existing ->
+                        existing.copy(
+                            comments =
+                                existing.comments.map { item ->
+                                    val moderation = item.nodeId.takeIf { it.isNotBlank() }?.let { states[it] }
+                                    if (moderation != null) item.applyModerationState(moderation) else item
+                                },
+                        )
+                    },
+            )
+        }
+    }
+
+    private fun applyIssueCommentModerationUpdate(
+        owner: String,
+        repo: String,
+        issueNumber: Int,
+        moderation: CommentModerationState,
+        message: UiText,
+    ) {
+        if (!matchesIssueCoordinates(owner, repo, issueNumber)) return
+        timelineCoordinator.updateTimelineEvents { events ->
+            events.map { event ->
+                if (event.eventType.equals("commented", ignoreCase = true) && event.nodeId == moderation.nodeId) {
+                    event.applyModerationState(moderation)
+                } else {
+                    event
+                }
+            }
+        }
+        _uiState.update { current ->
+            if (current.owner != owner || current.repo != repo || current.issueNumber != issueNumber) {
+                current
+            } else {
+                current.copy(
+                    issue =
+                        current.issue?.let { existing ->
+                            existing.copy(
+                                comments =
+                                    existing.comments.map { item ->
+                                        if (item.nodeId == moderation.nodeId) {
+                                            item.applyModerationState(moderation)
+                                        } else {
+                                            item
+                                        }
+                                    },
+                            )
+                        },
+                    snackbar = plainSnackbar(message),
+                    snackbarError = null,
+                )
+            }
+        }
     }
 
     fun toggleCommentReaction(

@@ -1043,6 +1043,8 @@ fun DiffReviewScreen(
                                             onReplyDraftChange = viewModel::updateReplyDraft,
                                             onSubmitThreadReply = viewModel::submitThreadReply,
                                             onToggleResolveThread = viewModel::toggleResolveThread,
+                                            onMinimizeComment = viewModel::requestMinimizeReviewComment,
+                                            onUnminimizeComment = viewModel::unminimizeReviewComment,
                                             onComposerDraftChange = viewModel::updateComposerDraft,
                                             onInsertSuggestion = viewModel::insertSuggestion,
                                             onStartRangeSelection = viewModel::startRangeSelectionFromComposer,
@@ -1100,6 +1102,8 @@ fun DiffReviewScreen(
                                             onReplyDraftChange = viewModel::updateReplyDraft,
                                             onSubmitReply = { viewModel.submitThreadReply(thread.threadId) },
                                             onToggleResolve = { viewModel.toggleResolveThread(thread.threadId) },
+                                            onMinimizeComment = viewModel::requestMinimizeReviewComment,
+                                            onUnminimizeComment = viewModel::unminimizeReviewComment,
                                             onUserClick = onUserClick,
                                             onOpenUrl = onOpenUrl,
                                         )
@@ -1186,6 +1190,14 @@ fun DiffReviewScreen(
         LitHubUnsavedChangesDialog(
             onKeepEditing = viewModel::cancelDiscardDialog,
             onDiscard = { viewModel.confirmDiscardAction(onNavigateBack = onBack) },
+        )
+    }
+
+    if (uiState.minimizingCommentNodeId != null) {
+        MinimizeCommentDialog(
+            isSubmitting = uiState.isMinimizingComment,
+            onDismiss = viewModel::dismissMinimizeReviewComment,
+            onConfirm = viewModel::confirmMinimizeReviewComment,
         )
     }
 }
@@ -1932,6 +1944,8 @@ private fun DiffHunkCard(
     onReplyDraftChange: (String) -> Unit,
     onSubmitThreadReply: (String) -> Unit,
     onToggleResolveThread: (String) -> Unit,
+    onMinimizeComment: (PrReviewThreadComment) -> Unit,
+    onUnminimizeComment: (PrReviewThreadComment) -> Unit,
     onComposerDraftChange: (String) -> Unit,
     onInsertSuggestion: (List<String>) -> Unit,
     onStartRangeSelection: () -> Unit,
@@ -2152,6 +2166,8 @@ private fun DiffHunkCard(
                                 onReplyDraftChange = onReplyDraftChange,
                                 onSubmitReply = { onSubmitThreadReply(thread.threadId) },
                                 onToggleResolve = { onToggleResolveThread(thread.threadId) },
+                                onMinimizeComment = onMinimizeComment,
+                                onUnminimizeComment = onUnminimizeComment,
                                 onUserClick = onUserClick,
                                 onOpenUrl = onOpenUrl,
                             )
@@ -2722,6 +2738,8 @@ private fun ReviewThreadCard(
     onReplyDraftChange: (String) -> Unit,
     onSubmitReply: () -> Unit,
     onToggleResolve: () -> Unit,
+    onMinimizeComment: (PrReviewThreadComment) -> Unit = {},
+    onUnminimizeComment: (PrReviewThreadComment) -> Unit = {},
     onUserClick: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
 ) {
@@ -2809,6 +2827,8 @@ private fun ReviewThreadCard(
                 baseRawImageUrl = baseRawImageUrl,
                 baseWebUrl = baseWebUrl,
                 pageWebUrl = pageWebUrl,
+                onMinimizeComment = onMinimizeComment,
+                onUnminimizeComment = onUnminimizeComment,
                 onUserClick = onUserClick,
                 onOpenUrl = onOpenUrl,
             )
@@ -2977,8 +2997,97 @@ private fun ReviewThreadCommentRow(
     baseRawImageUrl: String?,
     baseWebUrl: String?,
     pageWebUrl: String? = null,
+    onMinimizeComment: (PrReviewThreadComment) -> Unit = {},
+    onUnminimizeComment: (PrReviewThreadComment) -> Unit = {},
     onUserClick: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
+) {
+    val rowBackground = rememberReviewCommentHighlightBackground(isHighlighted)
+    val canMinimize = comment.nodeId.isNotBlank() && comment.viewerCanMinimize && !comment.isMinimized
+    val canUnminimize = comment.nodeId.isNotBlank() && comment.viewerCanUnminimize && comment.isMinimized
+
+    if (comment.isMinimized) {
+        MinimizedCommentCard(
+            commentKey = "review-comment-${comment.nodeId.ifBlank { comment.id }}",
+            minimizedReason = comment.minimizedReason,
+            canUnminimize = canUnminimize,
+            onUnminimize = { onUnminimizeComment(comment) },
+            surfaceColor = rowBackground,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            revealedContent = {
+                ReviewThreadCommentContent(
+                    comment = comment,
+                    canMinimize = false,
+                    baseRawImageUrl = baseRawImageUrl,
+                    baseWebUrl = baseWebUrl,
+                    pageWebUrl = pageWebUrl,
+                    onMinimizeComment = onMinimizeComment,
+                    onUserClick = onUserClick,
+                    onOpenUrl = onOpenUrl,
+                )
+            },
+        )
+    } else {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .background(rowBackground)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ReviewThreadCommentContent(
+                comment = comment,
+                canMinimize = canMinimize,
+                baseRawImageUrl = baseRawImageUrl,
+                baseWebUrl = baseWebUrl,
+                pageWebUrl = pageWebUrl,
+                onMinimizeComment = onMinimizeComment,
+                onUserClick = onUserClick,
+                onOpenUrl = onOpenUrl,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReviewThreadCommentContent(
+    comment: PrReviewThreadComment,
+    canMinimize: Boolean,
+    baseRawImageUrl: String?,
+    baseWebUrl: String?,
+    pageWebUrl: String?,
+    onMinimizeComment: (PrReviewThreadComment) -> Unit,
+    onUserClick: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ReviewThreadCommentHeader(
+            comment = comment,
+            canMinimize = canMinimize,
+            onMinimizeComment = onMinimizeComment,
+            onUserClick = onUserClick,
+        )
+        PrMarkdownWithSuggestions(
+            markdown = comment.body,
+            baseRawImageUrl = baseRawImageUrl,
+            baseWebUrl = baseWebUrl,
+            pageWebUrl = pageWebUrl,
+            onLinkClick = onOpenUrl,
+            onUserClick = onUserClick,
+        )
+    }
+}
+
+@Composable
+private fun ReviewThreadCommentHeader(
+    comment: PrReviewThreadComment,
+    canMinimize: Boolean,
+    onMinimizeComment: (PrReviewThreadComment) -> Unit,
+    onUserClick: (String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     val authorLogin = comment.authorLogin.ifBlank { "ghost" }
@@ -2988,56 +3097,47 @@ private fun ReviewThreadCommentRow(
             comment.authorAvatarUrl.ifBlank { githubAvatarUrl(authorLogin, webBaseUrl) }
         }
     val relativeTime = rememberFormattedRelativeTime(comment.createdAt)
-    val rowBackground = rememberReviewCommentHighlightBackground(isHighlighted)
 
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .background(rowBackground)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            LitHubAvatar(
-                avatarUrl = avatarUrl,
-                fallbackName = authorLogin,
-                size = 24.dp,
-                onClick = { onUserClick(authorLogin) },
-            )
-            Text(
-                text = authorLogin,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier =
-                    Modifier
-                        .weight(1f, fill = false)
-                        .clickable { onUserClick(authorLogin) },
-            )
-            if (relativeTime.isNotBlank()) {
-                Text(
-                    text = "· $relativeTime",
-                    style = LitHubMetaTextStyle,
-                    color = extended.textTertiary,
-                    maxLines = 1,
-                )
-            }
-        }
-
-        PrMarkdownWithSuggestions(
-            markdown = comment.body,
-            baseRawImageUrl = baseRawImageUrl,
-            baseWebUrl = baseWebUrl,
-            pageWebUrl = pageWebUrl,
-            onLinkClick = onOpenUrl,
-            onUserClick = onUserClick,
+        LitHubAvatar(
+            avatarUrl = avatarUrl,
+            fallbackName = authorLogin,
+            size = 24.dp,
+            onClick = { onUserClick(authorLogin) },
         )
+        Text(
+            text = authorLogin,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false).clickable { onUserClick(authorLogin) },
+        )
+        if (relativeTime.isNotBlank()) {
+            Text(
+                text = "· $relativeTime",
+                style = LitHubMetaTextStyle,
+                color = extended.textTertiary,
+                maxLines = 1,
+            )
+        }
+        if (canMinimize) {
+            Spacer(modifier = Modifier.weight(1f))
+            CommentOverflowMenu(
+                canEditOrDelete = false,
+                showQuoteReply = false,
+                canMinimize = true,
+                canUnminimize = false,
+                onQuoteReply = {},
+                onEdit = {},
+                onDelete = {},
+                onMinimize = { onMinimizeComment(comment) },
+            )
+        }
     }
 }
 

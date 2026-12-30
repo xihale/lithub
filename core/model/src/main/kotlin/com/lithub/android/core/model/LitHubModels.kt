@@ -164,6 +164,20 @@ data class TimelineComment(
     val authorAvatarUrl: String = "",
     val databaseId: Long = id.toLongOrNull() ?: 0L,
     val viewerReactions: Set<String> = emptySet(),
+    val nodeId: String = "",
+    val isMinimized: Boolean = false,
+    val minimizedReason: String? = null,
+    val viewerCanMinimize: Boolean = false,
+    val viewerCanUnminimize: Boolean = false,
+)
+
+@Serializable
+data class CommentModerationState(
+    val nodeId: String,
+    val isMinimized: Boolean = false,
+    val minimizedReason: String? = null,
+    val viewerCanMinimize: Boolean = false,
+    val viewerCanUnminimize: Boolean = false,
 )
 
 @Serializable
@@ -197,6 +211,11 @@ data class PrReviewThreadComment(
     val body: String = "",
     val createdAt: String = "",
     val isPending: Boolean = false,
+    val nodeId: String = id,
+    val isMinimized: Boolean = false,
+    val minimizedReason: String? = null,
+    val viewerCanMinimize: Boolean = false,
+    val viewerCanUnminimize: Boolean = false,
 )
 
 @Serializable
@@ -254,6 +273,11 @@ data class PrTimelineEvent(
     val authorRole: String = "",
     val reactions: Map<String, Int> = emptyMap(),
     val viewerReactions: Set<String> = emptySet(),
+    val nodeId: String = "",
+    val isMinimized: Boolean = false,
+    val minimizedReason: String? = null,
+    val viewerCanMinimize: Boolean = false,
+    val viewerCanUnminimize: Boolean = false,
 )
 
 @Serializable
@@ -264,6 +288,7 @@ data class PrReviewSummary(
     val state: String,
     val body: String = "",
     val submittedAt: String = "",
+    val nodeId: String = "",
 )
 
 @Serializable

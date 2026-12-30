@@ -243,6 +243,7 @@ data class GitHubReadmeDto(
 @Serializable
 data class GitHubIssueCommentDto(
     val id: Long = 0,
+    @SerialName("node_id") val nodeId: String = "",
     val user: GitHubOwnerDto = GitHubOwnerDto(),
     @SerialName("author_association") val authorAssociation: String = "",
     val body: String? = null,
@@ -393,6 +394,7 @@ data class GitHubCreateReviewRequestDto(
 @Serializable
 data class GitHubPullRequestReviewDto(
     val id: Long = 0,
+    @SerialName("node_id") val nodeId: String = "",
     val user: GitHubOwnerDto = GitHubOwnerDto(),
     val state: String = "",
     val body: String? = null,

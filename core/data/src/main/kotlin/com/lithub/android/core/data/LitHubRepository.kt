@@ -7,6 +7,7 @@ import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.CodeTheme
+import com.lithub.android.core.model.CommentModerationState
 import com.lithub.android.core.model.CommentReaction
 import com.lithub.android.core.model.CommitCommentItem
 import com.lithub.android.core.model.CommitDetail
@@ -1013,6 +1014,22 @@ interface LitHubRepository {
         repo: String,
         number: Int,
     ): Result<List<PrReviewSummary>> = Result.failure(UnsupportedOperationException("PR reviews not supported"))
+
+    suspend fun getCommentModerationStates(nodeIds: List<String>): Result<Map<String, CommentModerationState>> =
+        Result.success(emptyMap())
+
+    suspend fun minimizeComment(
+        subjectId: String,
+        classifier: String,
+    ): Result<CommentModerationState> = Result.failure(UnsupportedOperationException("Minimize comment not supported"))
+
+    suspend fun unminimizeComment(subjectId: String): Result<CommentModerationState> =
+        Result.failure(UnsupportedOperationException("Unminimize comment not supported"))
+
+    suspend fun dismissPullRequestReview(
+        pullRequestReviewId: String,
+        message: String,
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("Dismiss pull request review not supported"))
 
     suspend fun replyToReviewThread(
         threadId: String,

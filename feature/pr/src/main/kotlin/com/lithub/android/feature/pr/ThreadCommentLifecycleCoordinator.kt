@@ -3,6 +3,7 @@ package com.lithub.android.feature.pr
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.designsystem.component.toggleMarkdownTaskCheckbox
+import com.lithub.android.core.model.CommentModerationState
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.TimelineComment
@@ -24,6 +25,9 @@ internal data class ThreadCommentLifecycleState(
     val isSavingCommentEdit: Boolean = false,
     val deletingCommentId: Long? = null,
     val isDeletingComment: Boolean = false,
+    val minimizingCommentNodeId: String? = null,
+    val isMinimizingComment: Boolean = false,
+    val unminimizingCommentNodeIds: Set<String> = emptySet(),
 )
 
 internal data class ThreadCommentMutationRequest(
@@ -59,6 +63,12 @@ internal data class ThreadCommentDeleteCallbacks(
     val onError: (GitHubError) -> Unit,
 )
 
+internal data class ThreadCommentModerationCallbacks(
+    val onUpdated: (state: CommentModerationState, message: UiText) -> Unit,
+    val onError: (GitHubError) -> Unit,
+)
+
+@Suppress("TooManyFunctions")
 internal class ThreadCommentLifecycleCoordinator(
     private val repository: LitHubRepository,
     private val scope: CoroutineScope,
@@ -288,9 +298,126 @@ internal class ThreadCommentLifecycleCoordinator(
         }
     }
 
+    fun requestMinimizeComment(comment: TimelineComment) {
+        requestMinimizeComment(
+            nodeId = comment.nodeId,
+            canMinimize = comment.viewerCanMinimize,
+            isMinimized = comment.isMinimized,
+        )
+    }
+
+    fun requestMinimizeComment(
+        nodeId: String,
+        canMinimize: Boolean,
+        isMinimized: Boolean,
+    ) {
+        val cleanNodeId = nodeId.trim()
+        val eligible = cleanNodeId.isNotEmpty() && canMinimize && !isMinimized
+        if (!eligible || _state.value.isMinimizingComment) return
+        updateCoordinatorState(_state, onStateChanged) {
+            it.copy(minimizingCommentNodeId = cleanNodeId, isMinimizingComment = false)
+        }
+    }
+
+    fun dismissMinimizeComment() {
+        if (_state.value.isMinimizingComment) return
+        updateCoordinatorState(_state, onStateChanged) {
+            it.copy(minimizingCommentNodeId = null, isMinimizingComment = false)
+        }
+    }
+
+    fun confirmMinimizeComment(
+        classifier: String,
+        isActiveThread: () -> Boolean,
+        callbacks: ThreadCommentModerationCallbacks,
+    ) {
+        val current = _state.value
+        val nodeId = current.minimizingCommentNodeId?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val cleanClassifier = classifier.trim()
+        if (cleanClassifier.isEmpty() || current.isMinimizingComment) return
+
+        scope.launch {
+            updateCoordinatorState(_state, onStateChanged) {
+                it.copy(isMinimizingComment = true)
+            }
+            repository
+                .minimizeComment(nodeId, cleanClassifier)
+                .onSuccess { updated ->
+                    if (isActiveThread()) {
+                        updateCoordinatorState(_state, onStateChanged) {
+                            it.copy(minimizingCommentNodeId = null, isMinimizingComment = false)
+                        }
+                        callbacks.onUpdated(updated, COMMENT_MINIMIZED_MESSAGE)
+                    }
+                }.onFailure { error ->
+                    if (isActiveThread()) {
+                        updateCoordinatorState(_state, onStateChanged) {
+                            it.copy(isMinimizingComment = false)
+                        }
+                        callbacks.onError(GitHubErrorFormatter.classify(error))
+                    }
+                }
+        }
+    }
+
+    fun unminimizeComment(
+        comment: TimelineComment,
+        isActiveThread: () -> Boolean,
+        callbacks: ThreadCommentModerationCallbacks,
+    ) {
+        unminimizeComment(
+            nodeId = comment.nodeId,
+            canUnminimize = comment.viewerCanUnminimize,
+            isMinimized = comment.isMinimized,
+            isActiveThread = isActiveThread,
+            callbacks = callbacks,
+        )
+    }
+
+    fun unminimizeComment(
+        nodeId: String,
+        canUnminimize: Boolean,
+        isMinimized: Boolean,
+        isActiveThread: () -> Boolean,
+        callbacks: ThreadCommentModerationCallbacks,
+    ) {
+        val cleanNodeId = nodeId.trim()
+        val canStart =
+            cleanNodeId.isNotEmpty() &&
+                canUnminimize &&
+                isMinimized &&
+                cleanNodeId !in _state.value.unminimizingCommentNodeIds
+        if (!canStart) return
+
+        scope.launch {
+            updateCoordinatorState(_state, onStateChanged) {
+                it.copy(unminimizingCommentNodeIds = it.unminimizingCommentNodeIds + cleanNodeId)
+            }
+            repository
+                .unminimizeComment(cleanNodeId)
+                .onSuccess { updated ->
+                    if (isActiveThread()) {
+                        updateCoordinatorState(_state, onStateChanged) {
+                            it.copy(unminimizingCommentNodeIds = it.unminimizingCommentNodeIds - cleanNodeId)
+                        }
+                        callbacks.onUpdated(updated, COMMENT_UNMINIMIZED_MESSAGE)
+                    }
+                }.onFailure { error ->
+                    if (isActiveThread()) {
+                        updateCoordinatorState(_state, onStateChanged) {
+                            it.copy(unminimizingCommentNodeIds = it.unminimizingCommentNodeIds - cleanNodeId)
+                        }
+                        callbacks.onError(GitHubErrorFormatter.classify(error))
+                    }
+                }
+        }
+    }
+
     private companion object {
         val COMMENT_UPDATED_MESSAGE: UiText = UiText.StringResource(R.string.pr_comment_updated)
         val COMMENT_DELETED_MESSAGE: UiText = UiText.StringResource(R.string.pr_comment_deleted)
+        val COMMENT_MINIMIZED_MESSAGE: UiText = UiText.StringResource(R.string.pr_comment_minimized)
+        val COMMENT_UNMINIMIZED_MESSAGE: UiText = UiText.StringResource(R.string.pr_comment_unminimized)
     }
 }
 

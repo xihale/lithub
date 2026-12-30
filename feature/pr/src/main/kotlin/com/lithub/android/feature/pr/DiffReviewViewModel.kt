@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.data.PullRequestDiffReviewMetadata
 import com.lithub.android.core.designsystem.component.UiText
+import com.lithub.android.core.model.CommentModerationState
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
@@ -173,6 +174,8 @@ data class DiffReviewUiState(
     val resolvingThreadIds: ImmutableSet<String> = persistentSetOf(),
     val activeReplyThreadId: String? = null,
     val isSubmittingReply: Boolean = false,
+    val minimizingCommentNodeId: String? = null,
+    val isMinimizingComment: Boolean = false,
     val isFileTreeSheetOpen: Boolean = false,
     val isReviewSheetOpen: Boolean = false,
     val selectedReviewOption: DiffReviewSubmitOption = DiffReviewSubmitOption.APPROVE,
@@ -318,6 +321,8 @@ private data class DiffLocalState(
     val rangeAnchorSide: String = "RIGHT",
     val activeReplyThreadId: String? = null,
     val isSubmittingReply: Boolean = false,
+    val minimizingCommentNodeId: String? = null,
+    val isMinimizingComment: Boolean = false,
     val isFileTreeSheetOpen: Boolean = false,
     val pendingReview: PendingPullRequestReview? = null,
     val addedInlineComments: Map<String, List<InlineReviewComment>> = emptyMap(),
@@ -417,6 +422,25 @@ class DiffReviewViewModel
                 scope = scope,
             )
         val reviewSummaryDraft: StateFlow<String> = reviewCoordinator.reviewSummaryDraft
+        private val commentModerationCoordinator =
+            ThreadCommentLifecycleCoordinator(
+                repository = repository,
+                scope = scope,
+                sharingStarted =
+                    if (customScope != null) {
+                        SharingStarted.Eagerly
+                    } else {
+                        SharingStarted.WhileSubscribed(5_000)
+                    },
+                onStateChanged = { commentState ->
+                    localState.update {
+                        it.copy(
+                            minimizingCommentNodeId = commentState.minimizingCommentNodeId,
+                            isMinimizingComment = commentState.isMinimizingComment,
+                        )
+                    }
+                },
+            )
 
         private fun hasDirtyComposerDraft(): Boolean =
             isComposerDraftDirty(_composerDraft.value, composerInitialDraft.value)
@@ -645,6 +669,8 @@ class DiffReviewViewModel
                     resolvingThreadIds = local.resolvingThreadIds.toImmutableSet(),
                     activeReplyThreadId = local.activeReplyThreadId,
                     isSubmittingReply = local.isSubmittingReply,
+                    minimizingCommentNodeId = local.minimizingCommentNodeId,
+                    isMinimizingComment = local.isMinimizingComment,
                     isFileTreeSheetOpen = local.isFileTreeSheetOpen,
                     isReviewSheetOpen = reviewState.isReviewSheetOpen,
                     selectedReviewOption = reviewState.selectedReviewOption,
@@ -711,6 +737,7 @@ class DiffReviewViewModel
                 composerInitialDraft.value = ""
                 _replyDraft.value = ""
                 reviewCoordinator.reset()
+                commentModerationCoordinator.reset()
                 localState.update {
                     it.copy(
                         selectedFileIndex = 0,
@@ -1835,6 +1862,84 @@ class DiffReviewViewModel
 
         fun updateReplyDraft(text: String) {
             _replyDraft.value = text
+        }
+
+        fun requestMinimizeReviewComment(comment: PrReviewThreadComment) {
+            commentModerationCoordinator.requestMinimizeComment(
+                nodeId = comment.nodeId,
+                canMinimize = comment.viewerCanMinimize,
+                isMinimized = comment.isMinimized,
+            )
+        }
+
+        fun dismissMinimizeReviewComment() = commentModerationCoordinator.dismissMinimizeComment()
+
+        fun confirmMinimizeReviewComment(classifier: String) {
+            val expectedKey = diffKey.value ?: return
+            commentModerationCoordinator.confirmMinimizeComment(
+                classifier = classifier,
+                isActiveThread = { diffKey.value == expectedKey },
+                callbacks =
+                    ThreadCommentModerationCallbacks(
+                        onUpdated = { moderation, message ->
+                            applyReviewCommentModerationUpdate(moderation, message)
+                        },
+                        onError = { error ->
+                            localState.update { it.copy(snackbarError = error, snackbar = null) }
+                        },
+                    ),
+            )
+        }
+
+        fun unminimizeReviewComment(comment: PrReviewThreadComment) {
+            val expectedKey = diffKey.value ?: return
+            commentModerationCoordinator.unminimizeComment(
+                nodeId = comment.nodeId,
+                canUnminimize = comment.viewerCanUnminimize,
+                isMinimized = comment.isMinimized,
+                isActiveThread = { diffKey.value == expectedKey },
+                callbacks =
+                    ThreadCommentModerationCallbacks(
+                        onUpdated = { moderation, message ->
+                            applyReviewCommentModerationUpdate(moderation, message)
+                        },
+                        onError = { error ->
+                            localState.update { it.copy(snackbarError = error, snackbar = null) }
+                        },
+                    ),
+            )
+        }
+
+        private fun applyReviewCommentModerationUpdate(
+            moderation: CommentModerationState,
+            message: UiText,
+        ) {
+            localState.update { state ->
+                val updatedThreads =
+                    state.reviewThreads.map { thread ->
+                        var changed = false
+                        val updatedComments =
+                            thread.comments.map { item ->
+                                if (item.nodeId == moderation.nodeId || item.id == moderation.nodeId) {
+                                    changed = true
+                                    item.copy(
+                                        isMinimized = moderation.isMinimized,
+                                        minimizedReason = moderation.minimizedReason,
+                                        viewerCanMinimize = moderation.viewerCanMinimize,
+                                        viewerCanUnminimize = moderation.viewerCanUnminimize,
+                                    )
+                                } else {
+                                    item
+                                }
+                            }
+                        if (changed) thread.copy(comments = updatedComments) else thread
+                    }
+                state.copy(
+                    reviewThreads = updatedThreads,
+                    snackbar = plainSnackbar(message),
+                    snackbarError = null,
+                )
+            }
         }
 
         fun submitThreadReply(threadId: String) {

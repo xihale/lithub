@@ -43,6 +43,42 @@ class ThreadCommentLifecycleCoordinatorTest {
             deletedIds += commentId
             return deleteGate?.await() ?: Result.success(Unit)
         }
+
+        var minimizeGate: CompletableDeferred<Result<com.lithub.android.core.model.CommentModerationState>>? = null
+        val minimizedCalls = mutableListOf<Pair<String, String>>()
+        val unminimizedIds = mutableListOf<String>()
+
+        override suspend fun minimizeComment(
+            subjectId: String,
+            classifier: String,
+        ): Result<com.lithub.android.core.model.CommentModerationState> {
+            minimizedCalls += subjectId to classifier
+            return minimizeGate?.await()
+                ?: Result.success(
+                    com.lithub.android.core.model.CommentModerationState(
+                        nodeId = subjectId,
+                        isMinimized = true,
+                        minimizedReason = classifier,
+                        viewerCanMinimize = false,
+                        viewerCanUnminimize = true,
+                    ),
+                )
+        }
+
+        override suspend fun unminimizeComment(
+            subjectId: String,
+        ): Result<com.lithub.android.core.model.CommentModerationState> {
+            unminimizedIds += subjectId
+            return Result.success(
+                com.lithub.android.core.model.CommentModerationState(
+                    nodeId = subjectId,
+                    isMinimized = false,
+                    minimizedReason = null,
+                    viewerCanMinimize = true,
+                    viewerCanUnminimize = false,
+                ),
+            )
+        }
     }
 
     @Test
@@ -181,6 +217,96 @@ class ThreadCommentLifecycleCoordinatorTest {
             repo.updateGate = null
             coordinator.toggleCommentTaskCheckbox(request, callbacks)
             assertEquals(listOf(31L to "- [x] ship it"), confirmed)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun minimizeAndUnminimizeLifecycle_guardsNodeIdAndEmitsState() {
+        val repo = FakeCommentRepo()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val coordinator = ThreadCommentLifecycleCoordinator(repo, scope)
+        val updates = mutableListOf<Pair<com.lithub.android.core.model.CommentModerationState, UiText>>()
+        try {
+            coordinator.requestMinimizeComment(nodeId = "   ", canMinimize = true, isMinimized = false)
+            assertNull(coordinator.state.value.minimizingCommentNodeId)
+
+            coordinator.requestMinimizeComment(nodeId = "IC_9", canMinimize = false, isMinimized = false)
+            assertNull(coordinator.state.value.minimizingCommentNodeId)
+
+            coordinator.requestMinimizeComment(nodeId = "IC_9", canMinimize = true, isMinimized = false)
+            assertEquals("IC_9", coordinator.state.value.minimizingCommentNodeId)
+
+            coordinator.confirmMinimizeComment(
+                classifier = "OFF_TOPIC",
+                isActiveThread = { true },
+                callbacks =
+                    ThreadCommentModerationCallbacks(
+                        onUpdated = { state, msg -> updates += state to msg },
+                        onError = { error("Unexpected error: $it") },
+                    ),
+            )
+            assertNull(coordinator.state.value.minimizingCommentNodeId)
+            assertEquals(listOf("IC_9" to "OFF_TOPIC"), repo.minimizedCalls)
+            assertEquals(1, updates.size)
+            assertTrue(updates.single().first.isMinimized)
+            assertEquals(UiText.StringResource(R.string.pr_comment_minimized), updates.single().second)
+
+            coordinator.unminimizeComment(
+                nodeId = "IC_9",
+                canUnminimize = true,
+                isMinimized = true,
+                isActiveThread = { true },
+                callbacks =
+                    ThreadCommentModerationCallbacks(
+                        onUpdated = { state, msg -> updates += state to msg },
+                        onError = { error("Unexpected error: $it") },
+                    ),
+            )
+            assertEquals(listOf("IC_9"), repo.unminimizedIds)
+            assertEquals(2, updates.size)
+            assertFalse(updates[1].first.isMinimized)
+            assertEquals(UiText.StringResource(R.string.pr_comment_unminimized), updates[1].second)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun staleThreadKey_ignoresLateMinimizeCompletion() {
+        val repo = FakeCommentRepo()
+        val gate = CompletableDeferred<Result<com.lithub.android.core.model.CommentModerationState>>()
+        repo.minimizeGate = gate
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val coordinator = ThreadCommentLifecycleCoordinator(repo, scope)
+        var activeThread = 1
+        var callbackCount = 0
+        try {
+            coordinator.requestMinimizeComment(nodeId = "IC_55", canMinimize = true, isMinimized = false)
+            coordinator.confirmMinimizeComment(
+                classifier = "SPAM",
+                isActiveThread = { activeThread == 1 },
+                callbacks =
+                    ThreadCommentModerationCallbacks(
+                        onUpdated = { _, _ -> callbackCount++ },
+                        onError = { callbackCount++ },
+                    ),
+            )
+            activeThread = 2
+            coordinator.reset()
+            gate.complete(
+                Result.success(
+                    com.lithub.android.core.model.CommentModerationState(
+                        nodeId = "IC_55",
+                        isMinimized = true,
+                        minimizedReason = "SPAM",
+                        viewerCanMinimize = false,
+                        viewerCanUnminimize = true,
+                    ),
+                ),
+            )
+            assertEquals(0, callbackCount)
         } finally {
             scope.cancel()
         }

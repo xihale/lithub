@@ -14,6 +14,7 @@ import com.lithub.android.core.designsystem.component.toggleMarkdownTaskCheckbox
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
+import com.lithub.android.core.model.CommentModerationState
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.ComposerTriggerKind
 import com.lithub.android.core.model.GitHubError
@@ -213,6 +214,10 @@ data class PrDetailUiState(
     val isSavingCommentEdit: Boolean = false,
     val deletingCommentId: Long? = null,
     val isDeletingComment: Boolean = false,
+    val minimizingCommentNodeId: String? = null,
+    val isMinimizingComment: Boolean = false,
+    val dismissingReview: PrReviewSummary? = null,
+    val isDismissingReview: Boolean = false,
     val relationships: PullRequestRelationships? = null,
     val isLoadingRelationships: Boolean = false,
     val relationshipsError: GitHubError? = null,
@@ -230,6 +235,9 @@ data class PrDetailUiState(
 
     val canTriage: Boolean
         get() = pr?.let { it.viewerCanClose || it.viewerCanMerge } == true
+
+    val canDismissReviews: Boolean
+        get() = canTriage || pr?.viewerCanWrite == true
 
     val canToggleDraft: Boolean
         get() {
@@ -362,6 +370,7 @@ private data class PrLocalOverrides(
     val descriptionReactions: Map<String, Int> = emptyMap(),
     val descriptionViewerReactions: Set<String> = emptySet(),
     val commentReactionOverrides: Map<Long, CommentReactionOverride> = emptyMap(),
+    val commentModerationOverrides: Map<String, CommentModerationState> = emptyMap(),
     val editedCommentBodies: Map<Long, String> = emptyMap(),
     val deletedCommentIds: Set<Long> = emptySet(),
     val isPostingComment: Boolean = false,
@@ -408,6 +417,10 @@ private data class PrLocalOverrides(
     val isSavingCommentEdit: Boolean = false,
     val deletingCommentId: Long? = null,
     val isDeletingComment: Boolean = false,
+    val minimizingCommentNodeId: String? = null,
+    val isMinimizingComment: Boolean = false,
+    val dismissingReview: PrReviewSummary? = null,
+    val isDismissingReview: Boolean = false,
     val relationships: PullRequestRelationships? = null,
     val isLoadingRelationships: Boolean = false,
     val relationshipsError: GitHubError? = null,
@@ -496,6 +509,8 @@ class PrDetailViewModel
                             isSavingCommentEdit = commentState.isSavingCommentEdit,
                             deletingCommentId = commentState.deletingCommentId,
                             isDeletingComment = commentState.isDeletingComment,
+                            minimizingCommentNodeId = commentState.minimizingCommentNodeId,
+                            isMinimizingComment = commentState.isMinimizingComment,
                         )
                     }
                 },
@@ -508,6 +523,11 @@ class PrDetailViewModel
                 repository = repository,
                 scope = scope,
                 onSeedParticipants = autocompleteController::seedParticipants,
+                onModerationStatesHydrated = { states ->
+                    localState.update { current ->
+                        current.copy(commentModerationOverrides = current.commentModerationOverrides + states)
+                    }
+                },
                 onStateChanged = { timelineState ->
                     localState.update {
                         it.copy(
@@ -652,15 +672,25 @@ class PrDetailViewModel
                                 .map { comment ->
                                     val editedBody = local.editedCommentBodies[comment.databaseId]
                                     val reactionOverride = local.commentReactionOverrides[comment.databaseId]
-                                    if (editedBody != null || reactionOverride != null) {
-                                        comment.copy(
-                                            body = editedBody ?: comment.body,
-                                            reactions = reactionOverride?.reactions ?: comment.reactions,
-                                            viewerReactions =
-                                                reactionOverride?.viewerReactions ?: comment.viewerReactions,
-                                        )
+                                    val moderationOverride =
+                                        comment.nodeId.takeIf { it.isNotBlank() }?.let {
+                                            local.commentModerationOverrides[it]
+                                        }
+                                    val base =
+                                        if (editedBody != null || reactionOverride != null) {
+                                            comment.copy(
+                                                body = editedBody ?: comment.body,
+                                                reactions = reactionOverride?.reactions ?: comment.reactions,
+                                                viewerReactions =
+                                                    reactionOverride?.viewerReactions ?: comment.viewerReactions,
+                                            )
+                                        } else {
+                                            comment
+                                        }
+                                    if (moderationOverride != null) {
+                                        base.applyModerationState(moderationOverride)
                                     } else {
-                                        comment
+                                        base
                                     }
                                 }
                         loaded.copy(
@@ -711,15 +741,25 @@ class PrDetailViewModel
                                 val editedBody = dbId.takeIf { it > 0L }?.let { local.editedCommentBodies[it] }
                                 val reactionOverride =
                                     dbId.takeIf { it > 0L }?.let { local.commentReactionOverrides[it] }
-                                if (editedBody != null || reactionOverride != null) {
-                                    event.copy(
-                                        body = editedBody ?: event.body,
-                                        reactions = reactionOverride?.reactions ?: event.reactions,
-                                        viewerReactions =
-                                            reactionOverride?.viewerReactions ?: event.viewerReactions,
-                                    )
+                                val moderationOverride =
+                                    event.nodeId.takeIf { it.isNotBlank() }?.let {
+                                        local.commentModerationOverrides[it]
+                                    }
+                                val base =
+                                    if (editedBody != null || reactionOverride != null) {
+                                        event.copy(
+                                            body = editedBody ?: event.body,
+                                            reactions = reactionOverride?.reactions ?: event.reactions,
+                                            viewerReactions =
+                                                reactionOverride?.viewerReactions ?: event.viewerReactions,
+                                        )
+                                    } else {
+                                        event
+                                    }
+                                if (moderationOverride != null) {
+                                    base.applyModerationState(moderationOverride)
                                 } else {
-                                    event
+                                    base
                                 }
                             }
                         }
@@ -805,6 +845,10 @@ class PrDetailViewModel
                     isSavingCommentEdit = local.isSavingCommentEdit,
                     deletingCommentId = local.deletingCommentId,
                     isDeletingComment = local.isDeletingComment,
+                    minimizingCommentNodeId = local.minimizingCommentNodeId,
+                    isMinimizingComment = local.isMinimizingComment,
+                    dismissingReview = local.dismissingReview,
+                    isDismissingReview = local.isDismissingReview,
                     relationships = if (currentLogin != null) local.relationships else null,
                     isLoadingRelationships = currentLogin != null && local.isLoadingRelationships,
                     relationshipsError = if (currentLogin != null) local.relationshipsError else null,
@@ -1853,6 +1897,121 @@ class PrDetailViewModel
                         },
                     ),
             )
+        }
+
+        fun requestMinimizeComment(comment: TimelineComment) = commentCoordinator.requestMinimizeComment(comment)
+
+        fun dismissMinimizeComment() = commentCoordinator.dismissMinimizeComment()
+
+        fun confirmMinimizeComment(classifier: String) {
+            val key = prKey.value ?: return
+            commentCoordinator.confirmMinimizeComment(
+                classifier = classifier,
+                isActiveThread = { prKey.value == key },
+                callbacks =
+                    ThreadCommentModerationCallbacks(
+                        onUpdated = { moderation, message ->
+                            localState.update { state ->
+                                state.copy(
+                                    commentModerationOverrides =
+                                        state.commentModerationOverrides + (moderation.nodeId to moderation),
+                                    snackbar = plainSnackbar(message),
+                                    snackbarError = null,
+                                )
+                            }
+                        },
+                        onError = { error ->
+                            localState.update { it.copy(snackbarError = error, snackbar = null) }
+                        },
+                    ),
+            )
+        }
+
+        fun unminimizeComment(comment: TimelineComment) {
+            val key = prKey.value ?: return
+            commentCoordinator.unminimizeComment(
+                comment = comment,
+                isActiveThread = { prKey.value == key },
+                callbacks =
+                    ThreadCommentModerationCallbacks(
+                        onUpdated = { moderation, message ->
+                            localState.update { state ->
+                                state.copy(
+                                    commentModerationOverrides =
+                                        state.commentModerationOverrides + (moderation.nodeId to moderation),
+                                    snackbar = plainSnackbar(message),
+                                    snackbarError = null,
+                                )
+                            }
+                        },
+                        onError = { error ->
+                            localState.update { it.copy(snackbarError = error, snackbar = null) }
+                        },
+                    ),
+            )
+        }
+
+        fun requestDismissReview(review: PrReviewSummary) {
+            val canDismiss =
+                uiState.value.canDismissReviews &&
+                    review.nodeId.isNotBlank() &&
+                    isDismissibleReviewState(review.state) &&
+                    !localState.value.isDismissingReview
+            if (!canDismiss) return
+            localState.update { it.copy(dismissingReview = review, isDismissingReview = false) }
+        }
+
+        fun dismissDismissReviewDialog() {
+            if (localState.value.isDismissingReview) return
+            localState.update { it.copy(dismissingReview = null, isDismissingReview = false) }
+        }
+
+        fun confirmDismissReview(message: String) {
+            val key = prKey.value
+            val review = localState.value.dismissingReview
+            if (key == null || review == null) return
+            val cleanMessage = message.trim()
+            val canSubmit =
+                uiState.value.canDismissReviews &&
+                    review.nodeId.isNotBlank() &&
+                    cleanMessage.isNotEmpty() &&
+                    !localState.value.isDismissingReview
+            if (!canSubmit) return
+
+            scope.launch {
+                localState.update { it.copy(isDismissingReview = true) }
+                repository
+                    .dismissPullRequestReview(review.nodeId, cleanMessage)
+                    .onSuccess {
+                        if (prKey.value != key) return@onSuccess
+                        localState.update { state ->
+                            state.copy(
+                                dismissingReview = null,
+                                isDismissingReview = false,
+                                reviews =
+                                    state.reviews.map { item ->
+                                        if (item.nodeId == review.nodeId || item.id == review.id) {
+                                            item.copy(state = "DISMISSED")
+                                        } else {
+                                            item
+                                        }
+                                    },
+                                snackbar = plainSnackbar(UiText.StringResource(R.string.pr_review_dismissed)),
+                                snackbarError = null,
+                            )
+                        }
+                        refreshTimelineTail(key.repoFullName, key.prNumber, refreshReviews = true)
+                    }.onFailure { error ->
+                        if (prKey.value != key) return@onFailure
+                        localState.update {
+                            it.copy(
+                                isDismissingReview = false,
+                                snackbarError = GitHubErrorFormatter.classify(error),
+                                snackbar = null,
+                            )
+                        }
+                    }
+            }
         }
 
         fun toggleDraftState() {

@@ -659,6 +659,8 @@ fun PrDetailScreen(
                                         PrReviewersSummaryStrip(
                                             reviews = uiState.reviewerSummaries,
                                             onUserClick = onUserClick,
+                                            canDismissReviews = uiState.canDismissReviews,
+                                            onDismissReview = viewModel::requestDismissReview,
                                         )
                                     }
                                 }
@@ -814,6 +816,8 @@ fun PrDetailScreen(
                                             onQuoteReplyClick = viewModel::quoteReply,
                                             onEditClick = viewModel::openEditComment,
                                             onDeleteClick = viewModel::requestDeleteComment,
+                                            onMinimizeClick = viewModel::requestMinimizeComment,
+                                            onUnminimizeClick = viewModel::unminimizeComment,
                                         ),
                                     timelineCallbacks =
                                         DetailTimelineCallbacks(
@@ -1015,12 +1019,25 @@ fun PrDetailScreen(
         isDeletingComment = uiState.isDeletingComment,
         onDismissDeleteComment = viewModel::dismissDeleteComment,
         onConfirmDeleteComment = viewModel::confirmDeleteComment,
+        minimizingCommentNodeId = uiState.minimizingCommentNodeId,
+        isMinimizingComment = uiState.isMinimizingComment,
+        onDismissMinimizeComment = viewModel::dismissMinimizeComment,
+        onConfirmMinimizeComment = viewModel::confirmMinimizeComment,
         isLockDialogOpen = uiState.isLockDialogOpen,
         isUpdatingLock = uiState.isUpdatingLock,
         onDismissLockDialog = viewModel::dismissLockDialog,
         onConfirmLock = viewModel::lockPullRequest,
         composerExtras = composerExtras,
     )
+
+    uiState.dismissingReview?.let { reviewToDismiss ->
+        DismissReviewDialog(
+            reviewerLogin = reviewToDismiss.reviewerLogin,
+            isSubmitting = uiState.isDismissingReview,
+            onDismiss = viewModel::dismissDismissReviewDialog,
+            onConfirm = viewModel::confirmDismissReview,
+        )
+    }
 }
 
 @Composable

@@ -13,6 +13,7 @@ import com.lithub.android.core.model.BlameRange
 import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CodeSearchMatch
+import com.lithub.android.core.model.CommentModerationState
 import com.lithub.android.core.model.CommentReaction
 import com.lithub.android.core.model.CommitCommentItem
 import com.lithub.android.core.model.CommitSearchResult
@@ -504,6 +505,7 @@ internal fun GitHubIssueCommentDto.toTimelineComment(): TimelineComment =
         reactions = reactions.toReactionMap(),
         authorAvatarUrl = user.avatarUrl,
         databaseId = id,
+        nodeId = nodeId.trim(),
     )
 
 private val WORKFLOW_RUN_ID_REGEX = Regex("/actions/runs/(\\d+)")
@@ -1703,6 +1705,15 @@ internal fun JsonObject.parseReviewThreadCommentNode(): PrReviewThreadComment? {
     val isPending =
         commentState.equals("PENDING", ignoreCase = true) ||
             reviewState.equals("PENDING", ignoreCase = true)
+    val isMinimized = this["isMinimized"]?.jsonPrimitiveOrNull?.booleanOrNull ?: false
+    val minimizedReason =
+        this["minimizedReason"]
+            ?.jsonPrimitiveOrNull
+            ?.contentOrNull
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+    val viewerCanMinimize = this["viewerCanMinimize"]?.jsonPrimitiveOrNull?.booleanOrNull ?: false
+    val viewerCanUnminimize = this["viewerCanUnminimize"]?.jsonPrimitiveOrNull?.booleanOrNull ?: false
     return PrReviewThreadComment(
         id = id,
         databaseId = databaseId,
@@ -1711,6 +1722,74 @@ internal fun JsonObject.parseReviewThreadCommentNode(): PrReviewThreadComment? {
         body = body,
         createdAt = createdAt,
         isPending = isPending,
+        nodeId = id,
+        isMinimized = isMinimized,
+        minimizedReason = minimizedReason,
+        viewerCanMinimize = viewerCanMinimize,
+        viewerCanUnminimize = viewerCanUnminimize,
+    )
+}
+
+internal fun JsonObject.parseCommentModerationStates(): Map<String, CommentModerationState> {
+    val nodes = this["data"]?.jsonObjectOrNull?.get("nodes")?.jsonArrayOrNull ?: return emptyMap()
+    val result = LinkedHashMap<String, CommentModerationState>(nodes.size)
+    for (element in nodes) {
+        val node = element.jsonObjectOrNull ?: continue
+        val nodeId =
+            node["id"]
+                ?.jsonPrimitiveOrNull
+                ?.contentOrNull
+                ?.trim()
+                .orEmpty()
+        if (nodeId.isEmpty()) continue
+        result[nodeId] = node.toCommentModerationState(nodeId = nodeId)
+    }
+    return result
+}
+
+internal fun JsonObject.parseCommentModerationMutationState(
+    mutationKey: String,
+    payloadKey: String,
+    subjectId: String,
+    defaultMinimized: Boolean,
+    fallbackReason: String? = null,
+): CommentModerationState {
+    val payload =
+        this["data"]
+            ?.jsonObjectOrNull
+            ?.get(mutationKey)
+            ?.jsonObjectOrNull
+            ?.get(payloadKey)
+            ?.jsonObjectOrNull
+            ?: error("Missing $payloadKey in $mutationKey response")
+    return payload.toCommentModerationState(
+        nodeId = subjectId,
+        defaultMinimized = defaultMinimized,
+        fallbackReason = fallbackReason,
+    )
+}
+
+private fun JsonObject.toCommentModerationState(
+    nodeId: String,
+    defaultMinimized: Boolean = false,
+    fallbackReason: String? = null,
+): CommentModerationState {
+    val isMinimized = this["isMinimized"]?.jsonPrimitiveOrNull?.booleanOrNull ?: defaultMinimized
+    val minimizedReason =
+        this["minimizedReason"]
+            ?.jsonPrimitiveOrNull
+            ?.contentOrNull
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: if (isMinimized) fallbackReason else null
+    val viewerCanMinimize = this["viewerCanMinimize"]?.jsonPrimitiveOrNull?.booleanOrNull ?: false
+    val viewerCanUnminimize = this["viewerCanUnminimize"]?.jsonPrimitiveOrNull?.booleanOrNull ?: false
+    return CommentModerationState(
+        nodeId = nodeId,
+        isMinimized = isMinimized,
+        minimizedReason = minimizedReason,
+        viewerCanMinimize = viewerCanMinimize,
+        viewerCanUnminimize = viewerCanUnminimize,
     )
 }
 
@@ -1804,15 +1883,22 @@ internal fun GitHubPullRequestReviewDto.toPrReviewSummary(): PrReviewSummary =
         state = state,
         body = body.orEmpty(),
         submittedAt = submittedAt.trim(),
+        nodeId = nodeId.trim(),
     )
 
 internal fun JsonObject.toPrTimelineEvent(index: Int = 0): PrTimelineEvent? {
     val eventType =
         this["event"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() }
             ?: return null
+    val nodeId =
+        this["node_id"]
+            ?.jsonPrimitiveOrNull
+            ?.contentOrNull
+            ?.trim()
+            .orEmpty()
     val id =
         this["id"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: this["node_id"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: nodeId.takeIf { it.isNotBlank() }
             ?: this["sha"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() }
             ?: "$eventType-$index"
     val actorObj =
@@ -2023,6 +2109,7 @@ internal fun JsonObject.toPrTimelineEvent(index: Int = 0): PrTimelineEvent? {
         dismissalMessage = dismissalMessage,
         authorRole = authorRole,
         reactions = reactions,
+        nodeId = nodeId,
     )
 }
 

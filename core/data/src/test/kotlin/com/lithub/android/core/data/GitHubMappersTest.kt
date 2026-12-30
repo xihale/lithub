@@ -1772,4 +1772,83 @@ class GitHubMappersTest {
             ),
         )
     }
+
+    @Test
+    fun `maps node_id on issue comments, pull request reviews, and timeline events`() {
+        val comment =
+            GitHubIssueCommentDto(
+                id = 88L,
+                nodeId = "IC_kwDO1234",
+                user = GitHubOwnerDto(login = "alice"),
+                body = "Looks good",
+            ).toTimelineComment()
+        assertEquals("IC_kwDO1234", comment.nodeId)
+
+        val review =
+            com.lithub.android.core.network
+                .GitHubPullRequestReviewDto(
+                    id = 99L,
+                    nodeId = "PRR_kwDO5678",
+                    user = GitHubOwnerDto(login = "bob", avatarUrl = "https://avatars.example/bob.png"),
+                    state = "APPROVED",
+                    body = "Ship it",
+                ).toPrReviewSummary()
+        assertEquals("PRR_kwDO5678", review.nodeId)
+        assertEquals("APPROVED", review.state)
+
+        val timelineRaw =
+            """{"id":88,"node_id":"IC_kwDO1234","event":"commented","actor":{"login":"alice"},"body":"Hi"}"""
+        val timelineEvent = (Json.parseToJsonElement(timelineRaw) as JsonObject).toPrTimelineEvent()
+        assertEquals("IC_kwDO1234", timelineEvent?.nodeId)
+    }
+
+    @Test
+    fun `parses minimizable fields on review thread comments and moderation states`() {
+        val commentNode =
+            Json.parseToJsonElement(
+                """
+                {
+                  "id": "PRRC_kwDO99",
+                  "databaseId": 9901,
+                  "body": "Off topic comment",
+                  "createdAt": "2026-04-01T10:00:00Z",
+                  "author": { "login": "carol", "avatarUrl": "https://avatars.example/carol.png" },
+                  "isMinimized": true,
+                  "minimizedReason": "OFF_TOPIC",
+                  "viewerCanMinimize": false,
+                  "viewerCanUnminimize": true
+                }
+                """.trimIndent(),
+            ) as JsonObject
+        val parsed = commentNode.parseReviewThreadCommentNode()
+        assertEquals("PRRC_kwDO99", parsed?.nodeId)
+        assertEquals(true, parsed?.isMinimized)
+        assertEquals("OFF_TOPIC", parsed?.minimizedReason)
+        assertEquals(false, parsed?.viewerCanMinimize)
+        assertEquals(true, parsed?.viewerCanUnminimize)
+
+        val nodesData =
+            Json.parseToJsonElement(
+                """
+                {
+                  "data": {
+                    "nodes": [
+                      {
+                        "id": "IC_1",
+                        "isMinimized": false,
+                        "minimizedReason": null,
+                        "viewerCanMinimize": true,
+                        "viewerCanUnminimize": false
+                      },
+                      null
+                    ]
+                  }
+                }
+                """.trimIndent(),
+            ) as JsonObject
+        val states = nodesData.parseCommentModerationStates()
+        assertEquals(1, states.size)
+        assertTrue(states["IC_1"]?.viewerCanMinimize == true)
+        assertFalse(states["IC_1"]?.isMinimized == true)
+    }
 }

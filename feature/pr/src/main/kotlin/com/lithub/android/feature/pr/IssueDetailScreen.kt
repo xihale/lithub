@@ -651,6 +651,8 @@ fun IssueDetailScreen(
                                         onQuoteReplyClick = viewModel::quoteReply,
                                         onEditClick = viewModel::openEditComment,
                                         onDeleteClick = viewModel::requestDeleteComment,
+                                        onMinimizeClick = viewModel::requestMinimizeComment,
+                                        onUnminimizeClick = viewModel::unminimizeComment,
                                     ),
                                 timelineCallbacks =
                                     DetailTimelineCallbacks(
@@ -740,6 +742,10 @@ fun IssueDetailScreen(
         isDeletingComment = uiState.isDeletingComment,
         onDismissDeleteComment = viewModel::dismissDeleteComment,
         onConfirmDeleteComment = viewModel::confirmDeleteComment,
+        minimizingCommentNodeId = uiState.minimizingCommentNodeId,
+        isMinimizingComment = uiState.isMinimizingComment,
+        onDismissMinimizeComment = viewModel::dismissMinimizeComment,
+        onConfirmMinimizeComment = viewModel::confirmMinimizeComment,
         isLockDialogOpen = uiState.isLockDialogOpen,
         isUpdatingLock = uiState.isUpdatingLock,
         onDismissLockDialog = viewModel::dismissLockDialog,
