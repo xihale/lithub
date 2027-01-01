@@ -45,7 +45,7 @@ coil = "3.7.0"
 timber = "5.0.1"
 
 # Markdown & Syntax Highlighting
-markdownRenderer = "0.46.0"
+markdownRenderer = "0.47.0"
 highlights = "1.2.0"
 
 # Testing
